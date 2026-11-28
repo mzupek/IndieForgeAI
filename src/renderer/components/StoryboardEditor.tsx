@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
-import { useOutletContext } from 'react-router-dom'
+import { useOutletContext, useSearchParams } from 'react-router-dom'
 import { useProjectStore } from '../state/indieForgeStore'
 import type {
   Storyboard,
@@ -22,7 +22,8 @@ import type {
   AssetPipelineProject,
   EventDefinition,
   EventBinding,
-  LayerTimedKey
+  LayerTimedKey,
+  Scene
 } from '@shared/types/assetPipeline'
 import { ConfirmModal } from './ConfirmModal'
 import { EventBindingsPanel } from './EventBindingsPanel'
@@ -502,9 +503,50 @@ function EffectInspector({
   )
 }
 
+
+function shotCountLabel(count: number): string {
+  return count === 1 ? '1 shot' : `${count} shots`
+}
+
+function groupStoryboardsForPicker(
+  boards: Storyboard[],
+  sceneList: Scene[],
+  query: string,
+  selectedId: string | null
+): { label: string; boards: Storyboard[] }[] {
+  const q = query.trim().toLowerCase()
+  const sceneById = new Map(sceneList.map((scene) => [scene.id, scene]))
+  const sceneOrder = new Map(sceneList.map((scene, index) => [scene.id, index]))
+  const matches = (sb: Storyboard): boolean => {
+    if (!q || sb.id === selectedId) return true
+    const scene = sb.sceneId ? sceneById.get(sb.sceneId) : undefined
+    return (
+      sb.name.toLowerCase().includes(q) ||
+      (scene?.name.toLowerCase().includes(q) ?? false)
+    )
+  }
+  const filtered = boards.filter(matches)
+  const groups = new Map<string, { label: string; boards: Storyboard[]; order: number }>()
+  for (const sb of filtered) {
+    const scene = sb.sceneId ? sceneById.get(sb.sceneId) : undefined
+    const key = scene ? `scene:${scene.id}` : 'unattached'
+    const label = scene ? scene.name : 'Unattached'
+    const order = scene ? (sceneOrder.get(scene.id) ?? 1000) : 10000
+    let group = groups.get(key)
+    if (!group) {
+      group = { label, boards: [], order }
+      groups.set(key, group)
+    }
+    group.boards.push(sb)
+  }
+  return [...groups.values()].sort((a, b) => a.order - b.order || a.label.localeCompare(b.label))
+}
+
 export function StoryboardEditor() {
   const { projectId, gameId } = useOutletContext<{ projectId: string; gameId: string }>()
   const { activeProject, setActiveProject } = useProjectStore()
+  const [searchParams] = useSearchParams()
+  const queryStoryboardId = searchParams.get('storyboardId')
   
   const [selectedStoryboardId, setSelectedStoryboardId] = useState<string | null>(null)
   const [selectedShotId, setSelectedShotId] = useState<string | null>(null)
@@ -621,6 +663,7 @@ export function StoryboardEditor() {
   const [editingNotes, setEditingNotes] = useState(false)
   const [notesText, setNotesText] = useState('')
   const [creatingStoryboard, setCreatingStoryboard] = useState(false)
+  const [storyboardPickerQuery, setStoryboardPickerQuery] = useState('')
   const [newStoryboardName, setNewStoryboardName] = useState('')
   const [creatingShot, setCreatingShot] = useState(false)
   const [newShotName, setNewShotName] = useState('')
@@ -634,8 +677,10 @@ export function StoryboardEditor() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const animationFrameRef = useRef<number | null>(null)
   const selectedShotIdRef = useRef(selectedShotId)
+  const selectedStoryboardIdRef = useRef(selectedStoryboardId)
   const gameIdRef = useRef(gameId)
   selectedShotIdRef.current = selectedShotId
+  selectedStoryboardIdRef.current = selectedStoryboardId
   gameIdRef.current = gameId
 
   const storyboards = activeProject?.assetPipeline?.storyboards?.filter(sb => sb.gameId === gameId) ?? []
@@ -728,17 +773,36 @@ export function StoryboardEditor() {
     ? scenes.find(s => s.id === selectedStoryboard.sceneId)
     : null
 
+  // Reload from disk on mount and whenever ?storyboardId= changes, then honor
+  // the query id even if another board is already selected.
   useEffect(() => {
-    // Check for ?storyboardId= query param first
-    const urlParams = new URLSearchParams(window.location.search)
-    const queryStoryboardId = urlParams.get('storyboardId')
-    
-    if (queryStoryboardId && storyboards.find(sb => sb.id === queryStoryboardId)) {
-      setSelectedStoryboardId(queryStoryboardId)
-    } else if (storyboards.length > 0 && !selectedStoryboardId) {
-      setSelectedStoryboardId(storyboards[0].id)
+    let cancelled = false
+    const reload = async () => {
+      if (!projectId) return
+      try {
+        const updated = await window.indieForge.projects.open(projectId)
+        if (cancelled) return
+        setActiveProject(updated)
+        const boards = updated.assetPipeline?.storyboards?.filter((sb) => sb.gameId === gameId) ?? []
+        const queryId = queryStoryboardId
+        const prevId = selectedStoryboardIdRef.current
+        const nextId =
+          queryId && boards.some((sb) => sb.id === queryId)
+            ? queryId
+            : prevId && boards.some((sb) => sb.id === prevId)
+              ? prevId
+              : (boards[0]?.id ?? null)
+        setSelectedStoryboardId(nextId)
+        if (nextId !== prevId) setSelectedShotId(null)
+      } catch (err) {
+        console.error('Failed to reload storyboards from disk:', err)
+      }
     }
-  }, [storyboards.length])
+    void reload()
+    return () => {
+      cancelled = true
+    }
+  }, [projectId, gameId, queryStoryboardId, setActiveProject])
 
   useEffect(() => {
     if (selectedShot && editingNotes) {
@@ -3964,8 +4028,8 @@ export function StoryboardEditor() {
   return (
     <div style={{ display: 'flex', height: 'calc(100vh - 120px)', gap: '1rem' }}>
       {/* Left sidebar */}
-      <div style={{ width: '250px', borderRight: '1px solid var(--border)', paddingRight: '1rem', overflowY: 'auto' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+      <div style={{ width: '250px', borderRight: '1px solid var(--border)', paddingRight: '1rem', display: 'flex', flexDirection: 'column', minHeight: 0, overflow: 'hidden' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexShrink: 0 }}>
           <h3 style={{ fontSize: '1rem', margin: 0 }}>Storyboards</h3>
           <button
             type="button"
@@ -3977,7 +4041,7 @@ export function StoryboardEditor() {
         </div>
         
         {creatingStoryboard && (
-          <div style={{ marginBottom: '1rem', padding: '0.75rem', background: 'var(--bg)', borderRadius: '4px', border: '2px solid var(--forge-gold)' }}>
+          <div style={{ marginBottom: '0.75rem', padding: '0.75rem', background: 'var(--bg)', borderRadius: '4px', border: '2px solid var(--forge-gold)', flexShrink: 0 }}>
             <div style={{ fontWeight: 'bold', marginBottom: '0.5rem', fontSize: '0.9rem' }}>Create Storyboard</div>
             <input
               type="text"
@@ -4006,103 +4070,61 @@ export function StoryboardEditor() {
             </div>
           </div>
         )}
-        
+
         {storyboards.length === 0 && !creatingStoryboard ? (
-          <div style={{ padding: '1rem', textAlign: 'center', color: 'var(--muted)', fontSize: '0.85rem' }}>
+          <div style={{ padding: '0.75rem', textAlign: 'center', color: 'var(--muted)', fontSize: '0.85rem', flexShrink: 0 }}>
             No storyboards yet
           </div>
         ) : (
-          storyboards.map(sb => {
-          const sbScene = sb.sceneId ? scenes.find(s => s.id === sb.sceneId) : null
-          const isOrphan = !sb.sceneId
-          return (
-            <div
-              key={sb.id}
-              style={{
-                marginBottom: '0.5rem',
-                border: selectedStoryboardId === sb.id ? '2px solid var(--forge-gold)' : '1px solid var(--border)',
-                borderRadius: '4px',
-                background: 'var(--bg-secondary)'
+          <div style={{ flexShrink: 0, marginBottom: '0.5rem' }}>
+            <input
+              type="search"
+              placeholder="Search storyboards"
+              value={storyboardPickerQuery}
+              onChange={(e) => setStoryboardPickerQuery(e.target.value)}
+              style={{ width: '100%', padding: '0.35rem 0.4rem', marginBottom: '0.35rem', fontSize: '0.8rem' }}
+            />
+            <select
+              value={selectedStoryboardId ?? ''}
+              onChange={(e) => {
+                const id = e.target.value
+                if (!id) return
+                setSelectedStoryboardId(id)
+                setSelectedShotId(null)
               }}
+              style={{ width: '100%', padding: '0.35rem 0.3rem', fontSize: '0.85rem' }}
             >
-              <div
-                onClick={() => {
-                  setSelectedStoryboardId(sb.id)
-                  setSelectedShotId(null)
-                }}
-                style={{
-                  padding: '0.5rem',
-                  cursor: 'pointer',
-                  fontSize: '0.9rem'
-                }}
-              >
-                <div style={{ fontWeight: selectedStoryboardId === sb.id ? 'bold' : 'normal' }}>
-                  {sb.name}
-                </div>
-                {sbScene ? (
-                  <div style={{ 
-                    fontSize: '0.75rem', 
-                    marginTop: '0.25rem',
-                    color: 'var(--success)'
-                  }}>
-                    ✓ Scene: {sbScene.name}
-                  </div>
-                ) : (
-                  <div style={{ 
-                    fontSize: '0.75rem', 
-                    marginTop: '0.25rem',
-                    color: 'var(--muted)'
-                  }}>
-                    ⚠ Not linked to a scene
-                  </div>
-                )}
-              </div>
-              {isOrphan && (
-                <div style={{ 
-                  padding: '0 0.5rem 0.5rem', 
-                  display: 'flex', 
-                  gap: '0.25rem',
-                  fontSize: '0.75rem'
-                }}>
+              {groupStoryboardsForPicker(storyboards, gameId ? scenes.filter((s) => s.gameId === gameId) : scenes, storyboardPickerQuery, selectedStoryboardId).map((group) => (
+                <optgroup key={group.label + group.boards[0]?.id} label={group.label}>
+                  {group.boards.map((sb) => (
+                    <option key={sb.id} value={sb.id}>
+                      {sb.name} ({shotCountLabel(sb.shotIds?.length ?? 0)})
+                    </option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+            {selectedStoryboard && (
+              <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.4rem' }}>
+                {!selectedStoryboard.sceneId && (
                   <button
                     type="button"
-                    onClick={() => setLinkingScene(sb.id)}
+                    onClick={() => setLinkingScene(selectedStoryboard.id)}
                     style={{ flex: 1, padding: '0.25rem', fontSize: '0.75rem' }}
                   >
                     Link to Scene
                   </button>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleDeleteStoryboard(sb.id)
-                    }}
-                    style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', background: 'var(--danger)', color: 'white' }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              )}
-              {!isOrphan && selectedStoryboardId === sb.id && (
-                <div style={{ 
-                  padding: '0 0.5rem 0.5rem',
-                  fontSize: '0.75rem'
-                }}>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      handleDeleteStoryboard(sb.id)
-                    }}
-                    style={{ width: '100%', padding: '0.25rem', fontSize: '0.75rem', background: 'var(--danger)', color: 'white' }}
-                  >
-                    Delete Storyboard
-                  </button>
-                </div>
-              )}
-            </div>
-          )
-        })
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDeleteStoryboard(selectedStoryboard.id)}
+                  style={{ flex: 1, padding: '0.25rem', fontSize: '0.75rem', background: 'var(--danger)', color: 'white' }}
+                >
+                  Delete
+                </button>
+              </div>
+            )}
+          </div>
         )}
         
         {linkingScene && (
@@ -4166,20 +4188,12 @@ export function StoryboardEditor() {
         {selectedStoryboard && (
           <>
             {attachedScene && (
-              <div style={{
-                marginTop: '1rem',
-                padding: '0.5rem',
-                background: 'var(--bg)',
-                borderRadius: '4px',
-                fontSize: '0.85rem',
-                color: 'var(--muted)',
-                border: '1px solid var(--border)'
-              }}>
-                <div style={{ fontWeight: 'bold', marginBottom: '0.25rem' }}>Attached to Scene:</div>
-                <div>{attachedScene.name}</div>
+              <div style={{ fontSize: '0.8rem', color: 'var(--muted)', flexShrink: 0, margin: '0.15rem 0 0.35rem' }}>
+                Attached to Scene: {attachedScene.name}
               </div>
             )}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '1.5rem 0 0.75rem 0' }}>
+            <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '0.5rem 0 0.75rem 0' }}>
               <h3 style={{ fontSize: '1rem', margin: 0 }}>Shots</h3>
               <button
                 type="button"
@@ -4278,6 +4292,7 @@ export function StoryboardEditor() {
                 )}
               </div>
             ))}
+            </div>
           </>
         )}
       </div>

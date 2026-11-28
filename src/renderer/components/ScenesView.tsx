@@ -401,13 +401,19 @@ function SceneEditDialog({
 export function ScenesView() {
   const { gameId } = useParams<{ gameId: string }>()
   const navigate = useNavigate()
-  const { activeProject } = useProjectStore()
+  const { activeProject, setActiveProject } = useProjectStore()
   const [scenes, setScenes] = useState<Scene[]>([])
   const [characters, setCharacters] = useState<Character[]>([])
   const [presets, setPresets] = useState<ScenePreset[]>([])
   const [loading, setLoading] = useState(true)
   const [editingScene, setEditingScene] = useState<Scene | undefined>(undefined)
   const [showCreateDialog, setShowCreateDialog] = useState(false)
+
+  const refreshProject = async () => {
+    if (!activeProject) return
+    const updated = await window.indieForge.projects.open(activeProject.id)
+    setActiveProject(updated)
+  }
 
   const loadScenes = async () => {
     if (!gameId) return
@@ -445,6 +451,7 @@ export function ScenesView() {
 
     try {
       await window.indieForge.pipeline.deleteScene(scene.id, true)
+      await refreshProject()
       await loadScenes()
     } catch (err) {
       console.error('Failed to delete scene:', err)
@@ -454,14 +461,15 @@ export function ScenesView() {
 
   const handleOpenStoryboard = async (scene: Scene) => {
     try {
-      if (scene.storyboardId) {
-        navigate(`/studio/storyboards/${gameId}?storyboardId=${scene.storyboardId}`)
-      } else {
+      let storyboardId = scene.storyboardId
+      if (!storyboardId) {
         const result = await window.indieForge.pipeline.createSceneStoryboard(scene.id, {
           name: `${scene.name} Storyboard`
         })
-        navigate(`/studio/storyboards/${gameId}?storyboardId=${result.storyboardId}`)
+        storyboardId = result.storyboardId
       }
+      await refreshProject()
+      navigate(`/studio/storyboards/${gameId}?storyboardId=${storyboardId}`)
     } catch (err) {
       console.error('Failed to open/create storyboard:', err)
       alert('Failed to open/create storyboard')
@@ -553,7 +561,10 @@ export function ScenesView() {
             setShowCreateDialog(false)
             setEditingScene(undefined)
           }}
-          onSaved={loadScenes}
+          onSaved={async () => {
+            await refreshProject()
+            await loadScenes()
+          }}
         />
       )}
     </div>
