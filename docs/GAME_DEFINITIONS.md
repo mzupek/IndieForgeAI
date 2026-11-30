@@ -173,4 +173,4 @@ Gameplay life is game settings, not a Game Definition currency field. `Game.sett
 
 Theme slots can reuse a shared **Hearts HUD** (full / half / empty states) across battle and hover encounters. Difficulty profiles should show the resulting hearts from `heroHpMultiplier` once player life is enabled. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. A hover module can declare win conditions `reachEnd` (`lengthSec`) and `survive` (`durationSec`) and a `debrisDamage` tuning param (use a multiple of `pointsPerHeart/2`).
 
-See `docs/samples/hover-module-hearts.json` and `docs/samples/player-life-content.json`. Export manifest v2 stays unchanged; playerLife belongs in the Step 7 export v3.
+See `docs/samples/hover-module-hearts.json` and `docs/samples/player-life-content.json`. Export manifest v3 includes `settings.playerLife`; `--manifest-version 2` omits it.

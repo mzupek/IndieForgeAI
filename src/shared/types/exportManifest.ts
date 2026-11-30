@@ -1,9 +1,19 @@
 /**
  * Export manifest schema for Adventure Lens Games
- * Version 2.0 - adds storyboard support
+ * Version 3.0 - world content, playerLife, triggers, and package hashes
+ * Version 2.0 - storyboard support
+ *
+ * Field names follow Forge studio types (source of truth). The Unity importer
+ * should read those names. See EXPORT.md for aliases the Unity plan used
+ * (e.g. startHearts → startingHearts, halfHearts → heartsDisplay).
  */
 
-export const EXPORT_MANIFEST_SCHEMA_VERSION = 2
+/** Current export default. Studio schemaVersion is a different number (still 2). */
+export const EXPORT_MANIFEST_SCHEMA_VERSION = 3
+/** Additive v3 minor. Newer minor is a warning for readers; unknown major is an error. */
+export const EXPORT_MANIFEST_SCHEMA_MINOR = 0
+/** Prior manifest major, still emitted when `--manifest-version 2` is passed. */
+export const EXPORT_MANIFEST_SCHEMA_VERSION_V2 = 2
 
 export interface ExportManifestPose {
   /** Pose slot key: built-in ready/success/hurt/win/defeat, plus any game/character custom slots. */
@@ -15,6 +25,8 @@ export interface ExportManifestPose {
   height: number
   /** Pose status (only 'approved' poses are exported) */
   status: 'approved'
+  /** sha256 of the pose file, when the source could be read (v3). */
+  sha256?: string
 }
 
 export interface ExportManifestCharacter {
@@ -149,6 +161,13 @@ export interface ExportManifest {
     id: string
     name: string
     engine: 'unity' | 'godot'
+    /** Forge Game.key, when present (v3). */
+    key?: string
+    /**
+     * Export-only. Derived from the first world by `order` (then name).
+     * Omitted when the game has no worlds. Not a studio field.
+     */
+    startWorldId?: string
   }
   /** Characters with approved poses */
   characters: ExportManifestCharacter[]
@@ -158,6 +177,134 @@ export interface ExportManifest {
   presets: ExportManifestPreset[]
   /** Storyboards (v2+) */
   storyboards?: ExportManifestStoryboard[]
+  /** v3: additive minor for optional fields. Omitted from v2 manifests. */
+  schemaMinor?: number
+  /** v3: git sha of the Forge repo when available, otherwise package version. */
+  forgeVersion?: string
+  /**
+   * v3: sha256:hex over a canonical list of packaged files (relative path + file digest).
+   * Does not include manifest.json itself (avoids a circular hash).
+   */
+  contentHash?: string
+  /** v3: result of the pre-export validator. Unity should re-check and not trust this alone. */
+  validation?: ExportManifestValidationStamp
+  /**
+   * v3: Game.settings (Forge shape). playerLife lives here as
+   * settings.playerLife (not a renamed top-level playerLife block).
+   */
+  settings?: ExportManifestGameSettings
+  difficultyProfiles?: import('./assetPipeline').DifficultyProfile[]
+  worlds?: import('./assetPipeline').World[]
+  stages?: import('./assetPipeline').Stage[]
+  regions?: import('./assetPipeline').Region[]
+  encounters?: import('./assetPipeline').Encounter[]
+  enemies?: import('./assetPipeline').Enemy[]
+  attackTables?: import('./assetPipeline').AttackTable[]
+  npcs?: import('./assetPipeline').Npc[]
+  dialogues?: import('./assetPipeline').Dialogue[]
+  flags?: import('./assetPipeline').GameFlag[]
+  triggers?: import('./assetPipeline').Trigger[]
+  revealTokens?: import('./assetPipeline').RevealToken[]
+  /**
+   * Export-only rule stamp (not a studio field). Each token type is a saved
+   * count. Spenders are not modeled yet and will be added later (for example a
+   * safe-tile grid module).
+   */
+  revealTokenRules?: ExportManifestRevealTokenRules
+  /** Game definition tuning profiles for this game (Forge TuningProfile shape). */
+  tuningProfiles?: import('./assetPipeline').TuningProfile[]
+  scenes?: ExportManifestScene[]
+  visualAssets?: ExportManifestVisualAsset[]
+  audioAssets?: ExportManifestAudioAsset[]
+  fonts?: ExportManifestFont[]
+}
+
+/** Pre-export validation stamp (v3). */
+export interface ExportManifestValidationStamp {
+  ok: boolean
+  at: string
+  errors: string[]
+  warnings: string[]
+  checks: ExportManifestValidationCheck[]
+}
+
+export interface ExportManifestValidationCheck {
+  id: string
+  ok: boolean
+  level: 'error' | 'warning'
+  message: string
+}
+
+/** Subset of Game.settings exported in manifest v3 (Forge field names). */
+export interface ExportManifestGameSettings {
+  poseSlots: import('./assetPipeline').GameSettings['poseSlots']
+  assetCategories: import('./assetPipeline').GameSettings['assetCategories']
+  encounterTypes: string[]
+  modules: import('./assetPipeline').GameSettings['modules']
+  revealTokenLabel?: string
+  playerLife?: ExportManifestPlayerLife
+}
+
+/**
+ * Game.settings.playerLife plus export-only rule stamps. Studio still uses
+ * PlayerLifeSettings (no newContainerArrivesFull field is written to disk).
+ */
+export interface ExportManifestPlayerLife extends import('./assetPipeline').PlayerLifeSettings {
+  /** Export-only. addHeartContainer fills the new container. Always true in v3. */
+  newContainerArrivesFull: true
+}
+
+export interface ExportManifestRevealTokenRules {
+  held: 'savedCountPerType'
+  /** Empty until spenders are authored. */
+  spenders: string[]
+}
+
+export interface ExportManifestScene {
+  id: string
+  key?: string
+  name: string
+  storyboardId?: string
+}
+
+export interface ExportManifestVisualAsset {
+  id: string
+  key?: string
+  name: string
+  category: string
+  /** Package-relative path (Forge studio field is `image`). */
+  image?: string
+  sha256?: string
+  pixelSize?: { width: number; height: number }
+  defaultStateId: string | null
+  states?: Array<{
+    id: string
+    name: string
+    file: string
+    sha256?: string
+  }>
+}
+
+export interface ExportManifestAudioAsset {
+  id: string
+  name: string
+  kind: 'music' | 'sfx'
+  /** Package-relative path (Forge studio field is `file`). */
+  file: string
+  sha256?: string
+  durationSec: number
+}
+
+export interface ExportManifestFont {
+  id: string
+  name: string
+  family: string
+  fallback?: string
+  weight?: string
+  style?: string
+  source: 'system' | 'custom'
+  file?: string
+  sha256?: string
 }
 
 /**

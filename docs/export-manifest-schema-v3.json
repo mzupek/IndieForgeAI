@@ -1,0 +1,181 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://adventurelensgames.com/schemas/export-manifest-v3.json",
+  "title": "Adventure Lens Games Export Manifest v3",
+  "description": "Forge export manifest v3. Field names follow studio types (settings.playerLife.startingHearts, keyed effects, flag scope game|world). Additional collections are optional.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "schemaMinor",
+    "exportedAt",
+    "forgeVersion",
+    "contentHash",
+    "game",
+    "characters",
+    "clips",
+    "presets"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 3,
+      "description": "Manifest major version. Unknown major is an error."
+    },
+    "schemaMinor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Additive minor. Newer minor is a warning."
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC ISO 8601 timestamp"
+    },
+    "forgeVersion": {
+      "type": "string",
+      "description": "Git sha of the Forge checkout, or package version if git is unavailable"
+    },
+    "contentHash": {
+      "type": "string",
+      "description": "sha256:hex over packaged files (relative path + digest). Does not include manifest.json."
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "engine"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "unity",
+            "godot"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "startWorldId": {
+          "type": "string",
+          "description": "Derived from the first world by order. Not a studio field."
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "ok",
+        "at",
+        "errors",
+        "warnings",
+        "checks"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "Game.settings in Forge shape, including optional playerLife (and export-only newContainerArrivesFull: true)"
+    },
+    "characters": {
+      "type": "array"
+    },
+    "clips": {
+      "type": "array"
+    },
+    "presets": {
+      "type": "array"
+    },
+    "storyboards": {
+      "type": "array"
+    },
+    "difficultyProfiles": {
+      "type": "array"
+    },
+    "worlds": {
+      "type": "array"
+    },
+    "stages": {
+      "type": "array"
+    },
+    "regions": {
+      "type": "array"
+    },
+    "encounters": {
+      "type": "array"
+    },
+    "enemies": {
+      "type": "array"
+    },
+    "attackTables": {
+      "type": "array"
+    },
+    "npcs": {
+      "type": "array"
+    },
+    "dialogues": {
+      "type": "array"
+    },
+    "flags": {
+      "type": "array"
+    },
+    "triggers": {
+      "type": "array"
+    },
+    "revealTokens": {
+      "type": "array"
+    },
+    "tuningProfiles": {
+      "type": "array"
+    },
+    "scenes": {
+      "type": "array"
+    },
+    "visualAssets": {
+      "type": "array"
+    },
+    "audioAssets": {
+      "type": "array"
+    },
+    "fonts": {
+      "type": "array"
+    },
+    "revealTokenRules": {
+      "type": "object",
+      "description": "Export-only. held is savedCountPerType; spenders starts empty until authored later."
+    }
+  }
+}

@@ -7,12 +7,20 @@ import { join } from 'path'
 import {
   validateExport,
   dryRunExport,
-  exportGame
+  exportGame,
+  type ManifestSchemaVersion
 } from '@core/storage/exportService'
 
 interface BaseOptions {
   json?: boolean
   dataDir?: string
+  manifestVersion?: string
+}
+
+function parseManifestVersion(raw?: string): ManifestSchemaVersion | undefined {
+  if (raw === undefined || raw === '') return undefined
+  if (raw === '2' || raw === '3') return Number(raw) as ManifestSchemaVersion
+  throw new Error(`Invalid --manifest-version: ${raw} (use 2 or 3)`)
 }
 
 /**
@@ -20,8 +28,9 @@ interface BaseOptions {
  */
 export async function schema(options: BaseOptions): Promise<void> {
   try {
-    // In bundled CLI, resolve from process.cwd()
-    const schemaPath = join(process.cwd(), 'docs/export-manifest-schema.json')
+    const version = parseManifestVersion(options.manifestVersion) ?? 3
+    const schemaFile = version === 2 ? 'docs/export-manifest-schema-v2.json' : 'docs/export-manifest-schema-v3.json'
+    const schemaPath = join(process.cwd(), schemaFile)
     const schemaContent = await readFile(schemaPath, 'utf-8')
     
     if (options.json) {
@@ -54,13 +63,14 @@ export async function run(gameId: string, options: BaseOptions & {
   target?: string
 }): Promise<void> {
   try {
+    const manifestOptions = { schemaVersion: parseManifestVersion(options.manifestVersion) }
     // Validate first
-    const validation = await validateExport(gameId, options.dataDir)
+    const validation = await validateExport(gameId, options.dataDir, manifestOptions)
     
     if (options.json) {
       if (options.dryRun) {
         // Dry run mode
-        const dryRun = await dryRunExport(gameId, options.target, options.dataDir)
+        const dryRun = await dryRunExport(gameId, options.target, options.dataDir, manifestOptions)
         console.log(JSON.stringify({
           dryRun: true,
           validation,
@@ -77,7 +87,7 @@ export async function run(gameId: string, options: BaseOptions & {
         }
         
         // Perform actual export
-        const result = await exportGame(gameId, options.target, options.dataDir)
+        const result = await exportGame(gameId, options.target, options.dataDir, manifestOptions)
         console.log(JSON.stringify({
           ...result,
           validation
@@ -113,7 +123,7 @@ export async function run(gameId: string, options: BaseOptions & {
       if (options.dryRun) {
         console.log('\n🔍 Dry Run - Files that would be copied:\n')
         
-        const dryRun = await dryRunExport(gameId, options.target, options.dataDir)
+        const dryRun = await dryRunExport(gameId, options.target, options.dataDir, manifestOptions)
         
         console.log(`Target directory: ${dryRun.targetDir}`)
         console.log(`Manifest: ${dryRun.manifestPath}`)
@@ -132,7 +142,7 @@ export async function run(gameId: string, options: BaseOptions & {
       } else {
         console.log('\n📦 Exporting...\n')
         
-        const result = await exportGame(gameId, options.target, options.dataDir)
+        const result = await exportGame(gameId, options.target, options.dataDir, manifestOptions)
         
         console.log(`✓ Exported to: ${result.targetDir}`)
         console.log(`✓ Copied ${result.copiedFiles} file(s)`)

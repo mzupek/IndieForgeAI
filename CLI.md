@@ -36,7 +36,7 @@ v2 groundwork (1a) is a version bump plus empty arrays — it does **not** rewri
 - `assetPipeline.worlds|stages|encounters|regions` = `[]` after migrate; 1c fills them
 - each game gets `settings: { poseSlots: [], assetCategories: [], encounterTypes: ["battle","puzzle","minigame","story"], modules: [] }` (slots/categories in 1b)
 - optional `key` slugs may be set later; existing records are not backfilled
-- export **manifest** stays schema v2 (Unity) — unrelated to studio.json v2
+- export **manifest** default is schema **v3** (Unity); `--manifest-version 2` still emits the previous storyboard-only manifest. This is unrelated to studio.json v2
 
 ```bash
 # Always dry-run first. Writes nothing (no lock file, no backup, studio.json hash/mtime unchanged).
@@ -141,7 +141,7 @@ forge game settings life set --game <id> [--points-per-heart n] [--starting-hear
 forge game settings life clear --game <id> [--dry-run] [--json]
 ```
 
-`refillLife: true` restores life to the current max. It is refused on `onEncounterLose` and `Encounter.onLose`. `addHeartContainer: { count }` raises max life, capped at `maxHearts`. When `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn (tuning `*Damage` / `damagePerHit`, attack-table `damage`). A trigger with `grantRevealToken` and no `addHeartContainer` warns unless `RevealToken.grantsHeartContainer` is `false`. `Encounter.onLose` may `startEncounter` the same encounter (self-restart) with no loop error. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. `content apply` / `content export` round-trip `playerLife` and the new effects. Manifest v2 is unchanged (TODO: Step 7 export v3).
+`refillLife: true` restores life to the current max. It is refused on `onEncounterLose` and `Encounter.onLose`. `addHeartContainer: { count }` raises max life, capped at `maxHearts`. When `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn (tuning `*Damage` / `damagePerHit`, attack-table `damage`). A trigger with `grantRevealToken` and no `addHeartContainer` warns unless `RevealToken.grantsHeartContainer` is `false`. `Encounter.onLose` may `startEncounter` the same encounter (self-restart) with no loop error. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. `content apply` / `content export` round-trip `playerLife` and the new effects. Export manifest **v3** includes `settings.playerLife` with Forge field names (`pointsPerHeart`, `startingHearts`, `maxHearts`, `heartsDisplay`, `refillOnEncounterStart`). `--manifest-version 2` omits those v3 collections.
 
 ### World structure
 
@@ -2121,7 +2121,34 @@ When A4 portable export is implemented, the package should include the Game Defi
 
 ---
 
+## Export manifest v3
+
+`forge export <game-id>` writes **manifest v3** by default (`schemaVersion` 3 plus `schemaMinor` 0). This is the Step 7 export contract, limited to records Forge already models (no comic pages in this release).
+
+```bash
+forge export <game-id> --dry-run --json
+forge export <game-id> --target /absolute/path --json
+forge export <game-id> --manifest-version 2 --target /absolute/path
+forge export schema
+forge export schema --manifest-version 2
+```
+
+v3 adds (Forge field names, not the Unity plan's renamed aliases):
+
+- Header: `schemaMinor`, UTC `exportedAt`, `forgeVersion` (git sha), `contentHash` (`sha256:` + digest of packaged files, excluding `manifest.json`), `game.key` when set, derived `game.startWorldId` (first world by `order`; omitted if the game has no worlds).
+- `settings` (the game's `Game.settings`), including optional `settings.playerLife` (`pointsPerHeart`, `startingHearts`, `maxHearts` if set, `heartsDisplay` `whole|half`, `refillOnEncounterStart`). When present, v3 also stamps export-only `newContainerArrivesFull: true` (`addHeartContainer` fills the new container; this is not written to studio.json).
+- `difficultyProfiles` (includes `heroHpMultiplier`), `worlds`, `stages`, `regions`, `encounters`, `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope` `game|world`), `triggers` (effects keep the keyed shape, e.g. `{ "addHeartContainer": { "count": 1 } }`), `revealTokens` as modeled, plus export-only `revealTokenRules` (`held: "savedCountPerType"`, `spenders: []` until spenders are authored, for example a safe-tile grid module), `tuningProfiles` from the game definition, `scenes`, plus `visualAssets` / `audioAssets` / `fonts` with package-relative paths and `sha256` when the source file can be read.
+- `validation` stamp from a pre-export run (broken required refs are errors; damage that is not an integer >= 0 and a multiple of 10 is an error; effect-order and unknown-effect issues are warnings unless an effect has no known key). Unity should revalidate and not trust the stamp alone.
+- Library files copy into `library/visuals|audio|fonts/` so they do not overwrite a Unity project's existing `assets/` or `audio/` folders.
+
+**Aliasing (Unity plan → Forge export):** `startHearts` → `startingHearts`; `halfHearts` boolean → `heartsDisplay` `'half'|'whole'`; top-level `playerLife` → `settings.playerLife`; `{ "do": "addHeartContainer", "count": 1 }` → `{ "addHeartContainer": { "count": 1 } }`; trigger `on` → `kind`; condition `neq` → `ne`; flag `scope` `save|session` is not exported (studio scope remains `game|world`).
+
+`--manifest-version 2` keeps v2 consumers working: `schemaVersion` 2, storyboards included, no v3 collections. Dry-run and `--target` do not write `studio.json`.
+
+See `EXPORT.md` (Schema Version 3) and `docs/export-manifest-schema-v3.json`.
+
 ## Export with Storyboards
+
 
 When you export a game with storyboards, the manifest includes:
 - Shot sequences with resolved asset paths
@@ -2136,7 +2163,7 @@ When you export a game with storyboards, the manifest includes:
 forge export game-neon-recall --json
 ```
 
-The storyboard data appears in the manifest under `"storyboards"` (schema v2).
+The storyboard data appears in the manifest under `"storyboards"` (v2 and v3). Default export is manifest **v3**.
 
 ---
 
@@ -2170,4 +2197,4 @@ The storyboard data appears in the manifest under `"storyboards"` (schema v2).
 - Preset reference OR inline type + params
 - Optional clip moment binding
 
-Storyboards are stored in `studio.json` and exported to the game engine manifest (schema v2).
+Storyboards are stored in `studio.json` and exported to the game engine manifest (v2 and v3).

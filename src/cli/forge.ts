@@ -381,6 +381,7 @@ const exportCommand = program.command('export').description('Export game assets'
 exportCommand
   .command('schema')
   .description('Print the export manifest JSON Schema')
+  .option('--manifest-version <n>', 'Manifest major version: 3 (default) or 2')
   .action(async (options) => {
     await exportCmd.schema({ ...program.opts(), ...options })
   })
@@ -390,6 +391,7 @@ exportCommand
   .description('Export game assets to target directory')
   .option('--dry-run', 'Show what would be exported without copying files')
   .option('--target <path>', 'Override target export directory')
+  .option('--manifest-version <n>', 'Manifest major version: 3 (default) or 2')
   .action(async (gameId, options) => {
     await exportCmd.run(gameId, { ...program.opts(), ...options })
   })

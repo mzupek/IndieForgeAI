@@ -321,7 +321,9 @@ async function testExportCompatibility() {
   await withDir(async (dir) => {
     const game = (await readStudio(dir)).assetPipeline.games.find((g) => g.id === 'game-a')!
     const before = await generateManifest(game, dir)
-    assert.equal(before.schemaVersion, 2)
+    assert.equal(before.schemaVersion, 3)
+    const v2 = await generateManifest(game, dir, { schemaVersion: 2 })
+    assert.equal(v2.schemaVersion, 2)
     const poseSlots = before.characters[0].poses.map((p) => p.slot).sort()
     assert.deepEqual(poseSlots, ['defeat', 'hurt', 'ready', 'success', 'win'])
     const poseFiles = before.characters[0].poses.map((p) => p.file).sort()
@@ -356,9 +358,9 @@ async function testExportCompatibility() {
     )
     const extra = after.characters[0].poses.find((p) => p.slot === 'ride')
     assert.equal(extra?.file, 'poses/char-hero_ride.png')
-    assert.equal(after.schemaVersion, 2)
+    assert.equal(after.schemaVersion, 3)
   })
-  console.log('✓ export manifest v2 additive custom slots; core poses unchanged')
+  console.log('✓ export manifest additive custom slots; core poses unchanged')
 }
 
 async function testWinConditions() {

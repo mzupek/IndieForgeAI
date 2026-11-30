@@ -270,10 +270,12 @@ Use the manifest to map character IDs to pose textures and clip resources.
 
 ## Versioning
 
-The `schemaVersion` field enables backward compatibility:
-- **Version 1**: Initial schema (current)
-- Future versions may add fields while maintaining backward compatibility
-- Engines should check `schemaVersion` and handle unknown versions gracefully
+The `schemaVersion` field is the manifest **major** version (separate from studio.json schema v2):
+
+- **Version 1**: Initial characters / clips / presets
+- **Version 2**: Adds optional `storyboards`
+- **Version 3** (default): World content, `settings.playerLife`, triggers, hashes (see below). `--manifest-version 2` still emits v2.
+- Engines should refuse an unknown major and warn on a newer `schemaMinor`.
 
 ## Example Workflow
 
@@ -524,3 +526,90 @@ if (manifest.schemaVersion === 1 || !manifest.storyboards) {
 - **Service**: `src/core/storage/exportService.ts` (updated)
 - **CLI**: `src/cli/commands/storyboard.ts`, `CLI.md`
 - **UI**: `src/renderer/components/StoryboardEditor.tsx`
+
+
+---
+
+## Schema Version 3: World content, player life, and hashes
+
+**Schema v3** is the default `forge export` output. It keeps every v2 field (`characters`, `clips`, `presets`, optional `storyboards`) and adds the studio records Forge already models. It does **not** invent studio fields or rename them to match a Unity-side plan. Comic pages are not in this release.
+
+### Header
+
+| Field | Notes |
+| --- | --- |
+| `schemaVersion` | `3` |
+| `schemaMinor` | `0` (additive). Readers should warn on a newer minor and ignore unknown optional fields. Unknown major is an error. |
+| `exportedAt` | UTC ISO 8601 (`…Z`) |
+| `forgeVersion` | Git sha of the Forge checkout, or `0.1.0` if git is unavailable |
+| `contentHash` | `sha256:` plus a digest of packaged files (`relative path` + file sha256, sorted). `manifest.json` is excluded so the hash is not circular. |
+| `game.id`, `game.name`, `game.engine` | Unchanged from v2 |
+| `game.key` | Included when the game has a key |
+| `game.startWorldId` | **Export-only**, derived from the first world by `order` (then name). Omitted when the game has no worlds. |
+
+### `settings` and player life
+
+`settings` is `Game.settings` in Forge shape. When the game has opted in, `settings.playerLife` is:
+
+```json
+{
+  "pointsPerHeart": 20,
+  "startingHearts": 5,
+  "maxHearts": 10,
+  "heartsDisplay": "half",
+  "refillOnEncounterStart": true,
+  "newContainerArrivesFull": true
+}
+```
+
+`maxHearts` is omitted when unset in the studio. There is no top-level `playerLife` block and no `startHearts` / `halfHearts` aliases in the file. `newContainerArrivesFull` is an **export-only** rule stamp (not a studio field): `addHeartContainer` fills the new container.
+
+### Collections (Forge shapes)
+
+`difficultyProfiles` (includes `heroHpMultiplier`), `worlds`, `stages`, `regions`, `encounters`, `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read.
+
+Triggers keep the keyed effect shape, for example `{ "addHeartContainer": { "count": 1 } }`. Known effect keys: `setFlag`, `incFlag`, `clearFlag`, `unlockStage`, `startEncounter`, `startDialogue`, `playScene`, `moveToRegion`, `returnToWorldMap`, `grantRevealToken`, `refillLife`, `addHeartContainer`.
+
+**Reveal tokens** are exported as they exist in the studio today (`title`, `text`, `flagId`, `grantsHeartContainer`, media refs, `unlockedBy`, etc.). v3 also stamps `revealTokenRules: { "held": "savedCountPerType", "spenders": [] }`: each token type is a saved count. Spenders are not authored in the studio yet and will be added later (for example a safe-tile grid module).
+
+### Validation stamp
+
+Export runs validation first and writes `validation: { ok, at, errors, warnings, checks[] }`. Missing required refs are errors and block the export. Damage values (attack-table `damage`, tuning/module params named `*Damage` or `damagePerHit`) that are not an integer, are negative, or are **not a multiple of 10** are **errors** and block the export. Effect-order (screen-takeover effects `startEncounter`, `moveToRegion`, `returnToWorldMap` must be last in their list) and unknown-effect issues are **warnings**, unless an effect object has no known key (error). Studio-side player-life lints remain warnings when authoring; the stricter multiple-of-10 rule is an export check. Unity should re-check the package and not trust this stamp alone.
+
+### Package layout
+
+```
+<target>/
+  manifest.json
+  poses/<characterId>_<slot>.png
+  clips/…
+  library/visuals/<assetId>.<ext>
+  library/audio/<audioId>.<ext>
+  library/fonts/<fontId>.<ext>
+```
+
+`library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`.
+
+### v2 compatibility
+
+`forge export <game-id> --manifest-version 2` emits the previous manifest (`schemaVersion` 2, storyboards, no v3 collections). `forge export schema --manifest-version 2` prints `docs/export-manifest-schema-v2.json`.
+
+### Aliases the Unity plan used
+
+| Unity plan name | Forge v3 field |
+| --- | --- |
+| `startHearts` | `settings.playerLife.startingHearts` |
+| `halfHearts` (boolean) | `settings.playerLife.heartsDisplay` (`"half"` or `"whole"`) |
+| top-level `playerLife` | `settings.playerLife` |
+| `{ "do": "addHeartContainer", "count": 1 }` | `{ "addHeartContainer": { "count": 1 } }` |
+| trigger `on` | `kind` |
+| condition `neq` | `ne` |
+| flag scope save or session | not modeled; studio `scope` is `game` or `world` |
+
+### Files (v3)
+
+- **Schema v3**: `docs/export-manifest-schema-v3.json`
+- **Types**: `src/shared/types/exportManifest.ts`
+- **Service**: `src/core/storage/exportService.ts`, `src/core/storage/exportV3.ts`
+- **CLI**: `src/cli/commands/export.ts`, `CLI.md`
+- **Tests**: `test-export-v3-mac.sh`, `src/core/storage/exportV3.test.ts`

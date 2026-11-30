@@ -1,6 +1,6 @@
 # Studio schema versions (1a)
 
-This Forge build’s **supported studio schema is 2**. `studio.json` stores `schemaVersion` on the file wrapper and on `assetPipeline`. The **export manifest** (`schemaVersion: 2` in `EXPORT.md`) is a different number and is unchanged.
+This Forge build’s **supported studio schema is 2**. `studio.json` stores `schemaVersion` on the file wrapper and on `assetPipeline`. The **export manifest** is a different number: default **v3** (`EXPORT.md`), with `--manifest-version 2` for the previous storyboard-only manifest.
 
 ## Guard
 
@@ -182,6 +182,6 @@ Optional `Game.settings.playerLife`: `{ pointsPerHeart` (int > 0, default 20), `
 - **Lints (warnings only):** when `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn. That covers tuning params named `*Damage` or `damagePerHit`, and attack-table row `damage`. A trigger whose effects include `grantRevealToken` but no `addHeartContainer` warns; silence it with `RevealToken.grantsHeartContainer: false`.
 - `Encounter.onLose` / `onEncounterLose` may `startEncounter` the **same** encounter (a self-restart / redo that run) with no loop error.
 - Losing at 0 life is a **global runtime rule**. Modules do not need a life-zero win condition.
-- `content apply` / `content export` round-trip `settings.playerLife` and the new effects. Optional `gameDefinition` patches in a content bundle are merged by id. **`contentSchemaVersion` stays 1**. Export **manifest v2 is unchanged**; playerLife is planned for the Step 7 export v3.
+- `content apply` / `content export` round-trip `settings.playerLife` and the new effects. Optional `gameDefinition` patches in a content bundle are merged by id. **`contentSchemaVersion` stays 1**. Export **manifest v3** includes `settings.playerLife` (Forge field names) plus the export-only stamp `newContainerArrivesFull: true`. Damage that is not a multiple of 10 is an **export error** (authoring lints stay warnings). `--manifest-version 2` omits the v3 collections.
 - `forge game settings life set|show|clear --game <id>`.
 

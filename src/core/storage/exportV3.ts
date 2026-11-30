@@ -1,0 +1,624 @@
+/**
+ * Export manifest v3: validation, content hash, and Forge-shaped records
+ * already modeled in the studio. Does not invent studio fields or write studio.json.
+ */
+import { createHash } from 'crypto'
+import { extname, dirname, join } from 'path'
+import { existsSync, readFileSync } from 'fs'
+import { execFileSync } from 'child_process'
+import type {
+  AssetPipelineProject,
+  AudioAsset,
+  Condition,
+  Effect,
+  Font,
+  Game,
+  GameFlag,
+  VisualAsset
+} from '@shared/types/assetPipeline'
+import type {
+  ExportManifestAudioAsset,
+  ExportManifestFont,
+  ExportManifestGameSettings,
+  ExportManifestPlayerLife,
+  ExportManifestRevealTokenRules,
+  ExportManifestScene,
+  ExportManifestValidationCheck,
+  ExportManifestValidationStamp,
+  ExportManifestVisualAsset
+} from '@shared/types/exportManifest'
+import { findRecord } from '../../shared/story/conditions'
+import { findHotspotSource } from '../../shared/story/triggers'
+import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
+
+export const KNOWN_EFFECT_KEYS = [
+  'setFlag',
+  'incFlag',
+  'clearFlag',
+  'unlockStage',
+  'startEncounter',
+  'startDialogue',
+  'playScene',
+  'moveToRegion',
+  'returnToWorldMap',
+  'grantRevealToken',
+  'refillLife',
+  'addHeartContainer'
+] as const
+
+/** Screen-takeover effects must be last in their list (warning if not). */
+export const TAKEOVER_EFFECT_KEYS = ['startEncounter', 'moveToRegion', 'returnToWorldMap'] as const
+
+/** v3 export: damage values must be an integer, >= 0, and a multiple of 10. */
+export const EXPORT_DAMAGE_MULTIPLE = 10
+
+export const DEFAULT_REVEAL_TOKEN_RULES: ExportManifestRevealTokenRules = {
+  held: 'savedCountPerType',
+  spenders: []
+}
+
+export interface ExportFilePlan {
+  source: string
+  rel: string
+}
+
+export interface V3ValidationResult {
+  errors: string[]
+  warnings: string[]
+  checks: ExportManifestValidationCheck[]
+}
+
+export function sha256File(filePath: string): string | undefined {
+  try {
+    if (!filePath || !existsSync(filePath)) return undefined
+    return createHash('sha256').update(readFileSync(filePath)).digest('hex')
+  } catch {
+    return undefined
+  }
+}
+
+
+export function resolveForgeVersion(cwd = process.cwd()): string {
+  let dir = cwd
+  for (let i = 0; i < 8; i++) {
+    if (existsSync(join(dir, '.git'))) {
+      try {
+        const sha = execFileSync('git', ['rev-parse', 'HEAD'], {
+          cwd: dir,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore']
+        }).trim()
+        if (sha) return sha
+      } catch {
+        break
+      }
+    }
+    const parent = dirname(dir)
+    if (parent === dir) break
+    dir = parent
+  }
+  return '0.1.0'
+}
+
+export function computeContentHash(entries: Array<{ rel: string; sha256: string }>): string {
+  const lines = [...entries]
+    .filter((e) => e.rel && e.rel !== 'manifest.json' && e.sha256)
+    .sort((a, b) => a.rel.localeCompare(b.rel))
+    .map((e) => `${e.rel} ${e.sha256}`)
+    .join('\n')
+  return `sha256:${createHash('sha256').update(lines, 'utf8').digest('hex')}`
+}
+
+export function pickStartWorldId(pipeline: AssetPipelineProject, gameId: string): string | undefined {
+  const worlds = (pipeline.worlds || [])
+    .filter((w) => w.gameId === gameId)
+    .slice()
+    .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  return worlds[0]?.id
+}
+
+export function libraryRel(kind: 'visuals' | 'audio' | 'fonts', id: string, sourcePath: string): string {
+  const ext = extname(sourcePath) || '.bin'
+  return `library/${kind}/${id}${ext}`
+}
+
+function addCheck(
+  checks: ExportManifestValidationCheck[],
+  errors: string[],
+  warnings: string[],
+  id: string,
+  level: 'error' | 'warning',
+  message: string
+): void {
+  checks.push({ id, ok: false, level, message })
+  if (level === 'error') errors.push(message)
+  else warnings.push(message)
+}
+
+function effectKeys(effect: object): string[] {
+  return Object.keys(effect).filter((k) => (KNOWN_EFFECT_KEYS as readonly string[]).includes(k))
+}
+
+function isTakeover(effect: Effect): boolean {
+  return TAKEOVER_EFFECT_KEYS.some((k) => k in effect)
+}
+
+function lintEffectList(effects: Effect[] | undefined, path: string, result: V3ValidationResult): void {
+  if (!effects || effects.length === 0) return
+  effects.forEach((effect, index) => {
+    const keys = effectKeys(effect as object)
+    if (keys.length !== 1) {
+      addCheck(
+        result.checks,
+        result.errors,
+        result.warnings,
+        `effect-unknown:${path}[${index}]`,
+        keys.length === 0 ? 'error' : 'warning',
+        `${path}[${index}] must have exactly one known effect key (${KNOWN_EFFECT_KEYS.join(', ')}); got ${keys.join(', ') || '(none)'}`
+      )
+    }
+    if (isTakeover(effect) && index !== effects.length - 1) {
+      addCheck(
+        result.checks,
+        result.errors,
+        result.warnings,
+        `effect-order:${path}[${index}]`,
+        'warning',
+        `${path}[${index}] is a screen-takeover effect (${keys.join('/') || 'unknown'}) and should be last in its list`
+      )
+    }
+  })
+}
+
+function missingRef(label: string, id: string, path: string, result: V3ValidationResult, level: 'error' | 'warning' = 'error'): void {
+  addCheck(result.checks, result.errors, result.warnings, `ref:${path}`, level, `${path}: ${label} '${id}' was not found`)
+}
+
+function lintCondition(
+  condition: Condition | undefined,
+  path: string,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  result: V3ValidationResult
+): void {
+  if (!condition) return
+  if ('all' in condition) {
+    condition.all.forEach((c, i) => lintCondition(c, `${path}.all[${i}]`, pipeline, gameId, result))
+    return
+  }
+  if ('any' in condition) {
+    condition.any.forEach((c, i) => lintCondition(c, `${path}.any[${i}]`, pipeline, gameId, result))
+    return
+  }
+  if ('not' in condition) {
+    lintCondition(condition.not, `${path}.not`, pipeline, gameId, result)
+    return
+  }
+  if ('flag' in condition) {
+    if (!findRecord(pipeline.flags || [], condition.flag.flagId, gameId)) {
+      missingRef('flag', condition.flag.flagId, `${path}.flag.flagId`, result)
+    }
+    return
+  }
+  if ('stageCleared' in condition) {
+    if (!findRecord(pipeline.stages || [], condition.stageCleared.stageId, gameId)) {
+      missingRef('stage', condition.stageCleared.stageId, `${path}.stageCleared.stageId`, result)
+    }
+    return
+  }
+  if ('encounterWon' in condition) {
+    if (!findRecord(pipeline.encounters || [], condition.encounterWon.encounterId, gameId)) {
+      missingRef('encounter', condition.encounterWon.encounterId, `${path}.encounterWon.encounterId`, result)
+    }
+  }
+}
+
+function lintEffectsRefs(
+  effects: Effect[] | undefined,
+  path: string,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  result: V3ValidationResult
+): void {
+  if (!effects) return
+  lintEffectList(effects, path, result)
+  effects.forEach((effect, index) => {
+    const p = `${path}[${index}]`
+    if ('setFlag' in effect && !findRecord(pipeline.flags || [], effect.setFlag.flagId, gameId)) {
+      missingRef('flag', effect.setFlag.flagId, `${p}.setFlag.flagId`, result)
+    }
+    if ('incFlag' in effect && !findRecord(pipeline.flags || [], effect.incFlag.flagId, gameId)) {
+      missingRef('flag', effect.incFlag.flagId, `${p}.incFlag.flagId`, result)
+    }
+    if ('clearFlag' in effect && !findRecord(pipeline.flags || [], effect.clearFlag.flagId, gameId)) {
+      missingRef('flag', effect.clearFlag.flagId, `${p}.clearFlag.flagId`, result)
+    }
+    if ('unlockStage' in effect && !findRecord(pipeline.stages || [], effect.unlockStage.stageId, gameId)) {
+      missingRef('stage', effect.unlockStage.stageId, `${p}.unlockStage.stageId`, result)
+    }
+    if ('startEncounter' in effect && !findRecord(pipeline.encounters || [], effect.startEncounter.encounterId, gameId)) {
+      missingRef('encounter', effect.startEncounter.encounterId, `${p}.startEncounter.encounterId`, result)
+    }
+    if ('startDialogue' in effect && !findRecord(pipeline.dialogues || [], effect.startDialogue.dialogueId, gameId)) {
+      missingRef('dialogue', effect.startDialogue.dialogueId, `${p}.startDialogue.dialogueId`, result)
+    }
+    if ('playScene' in effect && !findRecord((pipeline.scenes || []).map((s) => ({ ...s, gameId: s.gameId })), effect.playScene.sceneId, gameId)) {
+      missingRef('scene', effect.playScene.sceneId, `${p}.playScene.sceneId`, result)
+    }
+    if ('moveToRegion' in effect) {
+      const region = findRecord(pipeline.regions || [], effect.moveToRegion.regionId, gameId)
+      if (!region) {
+        missingRef('region', effect.moveToRegion.regionId, `${p}.moveToRegion.regionId`, result)
+      } else if (effect.moveToRegion.anchorId && !(region.anchors || []).some((a) => a.id === effect.moveToRegion.anchorId)) {
+        missingRef('anchor', effect.moveToRegion.anchorId, `${p}.moveToRegion.anchorId`, result, 'warning')
+      }
+    }
+    if ('grantRevealToken' in effect && !findRecord(pipeline.revealTokens || [], effect.grantRevealToken.tokenId, gameId)) {
+      missingRef('reveal token', effect.grantRevealToken.tokenId, `${p}.grantRevealToken.tokenId`, result)
+    }
+  })
+}
+
+function resolveTriggerSource(pipeline: AssetPipelineProject, trigger: { kind: string; sourceRef: string; gameId: string }): boolean {
+  const { kind, sourceRef, gameId } = trigger
+  if (kind === 'onHotspot') return Boolean(findHotspotSource(pipeline, gameId, sourceRef))
+  if (kind === 'onEnterRegion') return Boolean(findRecord(pipeline.regions || [], sourceRef, gameId))
+  if (kind === 'onStageEnter') return Boolean(findRecord(pipeline.stages || [], sourceRef, gameId))
+  if (kind === 'onEncounterWin' || kind === 'onEncounterLose') {
+    return Boolean(findRecord(pipeline.encounters || [], sourceRef, gameId))
+  }
+  if (kind === 'onDialogueEnd') return Boolean(findRecord(pipeline.dialogues || [], sourceRef, gameId))
+  return false
+}
+
+/**
+ * v3 pre-export checks for records already in the studio.
+ * Broken required refs are errors (clearly invalid). Effect order and
+ * odd/unknown effects are warnings unless the effect has no known key.
+ */
+export function validateExportV3(pipeline: AssetPipelineProject, gameId: string): V3ValidationResult {
+  const result: V3ValidationResult = { errors: [], warnings: [], checks: [] }
+
+  for (const issue of lintPlayerLife(pipeline, gameId)) {
+    if (/not a multiple of/i.test(issue.message)) continue
+    const level = issue.level === 'error' ? 'error' : 'warning'
+    addCheck(result.checks, result.errors, result.warnings, `life:${issue.path}`, level, issue.message)
+  }
+  lintExportDamageMultiples(pipeline, gameId, result)
+
+  const flags = pipeline.flags || []
+  const stages = pipeline.stages || []
+  const regions = pipeline.regions || []
+  const encounters = pipeline.encounters || []
+  const worlds = pipeline.worlds || []
+  const dialogues = pipeline.dialogues || []
+  const npcs = pipeline.npcs || []
+  const enemies = pipeline.enemies || []
+  const tokens = pipeline.revealTokens || []
+
+  for (const stage of stages.filter((s) => s.gameId === gameId)) {
+    if (!findRecord(worlds, stage.worldId, gameId)) {
+      missingRef('world', stage.worldId, `stages.${stage.key || stage.id}.worldId`, result)
+    }
+    if (stage.entryRegionId && !findRecord(regions, stage.entryRegionId, gameId)) {
+      missingRef('region', stage.entryRegionId, `stages.${stage.key || stage.id}.entryRegionId`, result, 'warning')
+    }
+    lintCondition(stage.unlockCondition, `stages.${stage.key || stage.id}.unlockCondition`, pipeline, gameId, result)
+  }
+
+  for (const region of regions.filter((r) => r.gameId === gameId)) {
+    if (region.stageId && !findRecord(stages, region.stageId, gameId)) {
+      missingRef('stage', region.stageId, `regions.${region.key || region.id}.stageId`, result)
+    }
+    if (region.backgroundAssetId) {
+      const assets = (pipeline.visualAssets || []).filter((a) => a.gameId === gameId)
+      if (!findRecord(assets, region.backgroundAssetId, gameId)) {
+        missingRef('visual asset', region.backgroundAssetId, `regions.${region.key || region.id}.backgroundAssetId`, result, 'warning')
+      }
+    }
+    for (const hs of region.hotspots || []) {
+      if (hs.triggerId && !findRecord(pipeline.triggers || [], hs.triggerId, gameId)) {
+        missingRef('trigger', hs.triggerId, `regions.${region.key || region.id}.hotspots.${hs.id}.triggerId`, result, 'warning')
+      }
+      if (hs.encounterId && !findRecord(encounters, hs.encounterId, gameId)) {
+        missingRef('encounter', hs.encounterId, `regions.${region.key || region.id}.hotspots.${hs.id}.encounterId`, result)
+      }
+    }
+  }
+
+  for (const enc of encounters.filter((e) => e.gameId === gameId)) {
+    if (!findRecord(stages, enc.stageId, gameId)) {
+      missingRef('stage', enc.stageId, `encounters.${enc.key || enc.id}.stageId`, result)
+    }
+    lintEffectsRefs(enc.onWin, `encounters.${enc.key || enc.id}.onWin`, pipeline, gameId, result)
+    lintEffectsRefs(enc.onLose, `encounters.${enc.key || enc.id}.onLose`, pipeline, gameId, result)
+    if (enc.difficultyProfileId && !findRecord(pipeline.difficultyProfiles || [], enc.difficultyProfileId, gameId)) {
+      missingRef('difficulty profile', enc.difficultyProfileId, `encounters.${enc.key || enc.id}.difficultyProfileId`, result, 'warning')
+    }
+    if (enc.sceneId) {
+      const scenes = (pipeline.scenes || []).filter((s) => s.gameId === gameId)
+      if (!findRecord(scenes, enc.sceneId, gameId)) {
+        missingRef('scene', enc.sceneId, `encounters.${enc.key || enc.id}.sceneId`, result, 'warning')
+      }
+    }
+    for (const link of enc.enemies || []) {
+      if (!findRecord(enemies, link.enemyId, gameId)) {
+        missingRef('enemy', link.enemyId, `encounters.${enc.key || enc.id}.enemies`, result)
+      }
+    }
+  }
+
+  for (const trig of (pipeline.triggers || []).filter((t) => t.gameId === gameId)) {
+    const path = `triggers.${trig.key || trig.id}`
+    if (!resolveTriggerSource(pipeline, trig)) {
+      missingRef('source', trig.sourceRef, `${path}.sourceRef`, result)
+    }
+    lintCondition(trig.condition, `${path}.condition`, pipeline, gameId, result)
+    lintEffectsRefs(trig.effects, `${path}.effects`, pipeline, gameId, result)
+  }
+
+  for (const npc of npcs.filter((n) => n.gameId === gameId)) {
+    const chars = (pipeline.characters || []).filter((c) => c.gameId === gameId)
+    if (!findRecord(chars, npc.characterId, gameId)) {
+      missingRef('character', npc.characterId, `npcs.${npc.key || npc.id}.characterId`, result)
+    }
+    if (npc.defaultDialogueId && !findRecord(dialogues, npc.defaultDialogueId, gameId)) {
+      missingRef('dialogue', npc.defaultDialogueId, `npcs.${npc.key || npc.id}.defaultDialogueId`, result, 'warning')
+    }
+  }
+
+  for (const dlg of dialogues.filter((d) => d.gameId === gameId)) {
+    const path = `dialogues.${dlg.key || dlg.id}`
+    if (!dlg.nodes.some((n) => n.id === dlg.startNodeId)) {
+      missingRef('dialogue node', dlg.startNodeId, `${path}.startNodeId`, result)
+    }
+    for (const node of dlg.nodes) {
+      lintEffectsRefs(node.effects, `${path}.nodes.${node.id}.effects`, pipeline, gameId, result)
+      for (const ch of node.choices || []) {
+        lintCondition(ch.condition, `${path}.nodes.${node.id}.choice`, pipeline, gameId, result)
+        lintEffectsRefs(ch.effects, `${path}.nodes.${node.id}.choice.effects`, pipeline, gameId, result)
+      }
+    }
+  }
+
+  for (const enemy of enemies.filter((e) => e.gameId === gameId)) {
+    const chars = (pipeline.characters || []).filter((c) => c.gameId === gameId)
+    if (!findRecord(chars, enemy.characterId, gameId)) {
+      missingRef('character', enemy.characterId, `enemies.${enemy.key || enemy.id}.characterId`, result)
+    }
+    if (enemy.attackTableId && !findRecord(pipeline.attackTables || [], enemy.attackTableId, gameId)) {
+      missingRef('attack table', enemy.attackTableId, `enemies.${enemy.key || enemy.id}.attackTableId`, result, 'warning')
+    }
+  }
+
+  for (const token of tokens.filter((t) => t.gameId === gameId)) {
+    if (token.flagId && !findRecord(flags, token.flagId, gameId)) {
+      missingRef('flag', token.flagId, `revealTokens.${token.key || token.id}.flagId`, result, 'warning')
+    }
+    lintCondition(token.unlockedBy, `revealTokens.${token.key || token.id}.unlockedBy`, pipeline, gameId, result)
+  }
+
+  if (result.errors.length === 0 && result.warnings.length === 0) {
+    result.checks.push({ id: 'v3-ok', ok: true, level: 'warning', message: 'v3 ref and effect checks passed' })
+  }
+  return result
+}
+
+
+function isExportDamageValue(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
+function lintOneDamage(path: string, key: string, value: unknown, result: V3ValidationResult): void {
+  const k = String(key || '').trim().toLowerCase()
+  if (!k || (k !== 'damageperhit' && !k.endsWith('damage') && k !== 'damage')) return
+  if (!isExportDamageValue(value)) return
+  const ok = Number.isInteger(value) && value >= 0 && value % EXPORT_DAMAGE_MULTIPLE === 0
+  if (ok) return
+  addCheck(
+    result.checks,
+    result.errors,
+    result.warnings,
+    `damage:${path}`,
+    'error',
+    `${path}: damage value ${value} must be an integer >= 0 and a multiple of ${EXPORT_DAMAGE_MULTIPLE}`
+  )
+}
+
+function lintExportDamageMultiples(pipeline: AssetPipelineProject, gameId: string, result: V3ValidationResult): void {
+  for (const table of pipeline.attackTables || []) {
+    if (table.gameId !== gameId) continue
+    ;(table.rows || []).forEach((row, i) => {
+      if (row.damage === undefined) return
+      lintOneDamage(`attackTables.${table.key || table.id}.rows[${i}].damage`, 'damage', row.damage, result)
+    })
+  }
+  const def = (pipeline.gameDefinitions || []).find((d) => d.gameId === gameId)
+  for (const profile of def?.tuningProfiles || []) {
+    for (const [key, value] of Object.entries(profile.params || {})) {
+      lintOneDamage(`tuningProfiles.${profile.id || profile.name}.params.${key}`, key, value, result)
+    }
+  }
+  const game = (pipeline.games || []).find((g) => g.id === gameId)
+  for (const mod of game?.settings?.modules || []) {
+    for (const spec of mod.paramSpecs || []) {
+      if (spec.default === undefined) continue
+      lintOneDamage(`settings.modules.${mod.id}.paramSpecs.${spec.key}.default`, spec.key, spec.default, result)
+    }
+  }
+}
+
+export function stampValidation(result: V3ValidationResult, extra?: { errors?: string[]; warnings?: string[] }): ExportManifestValidationStamp {
+  const errors = [...(extra?.errors || []), ...result.errors]
+  const warnings = [...(extra?.warnings || []), ...result.warnings]
+  return {
+    ok: errors.length === 0,
+    at: new Date().toISOString(),
+    errors,
+    warnings,
+    checks: result.checks
+  }
+}
+
+export function buildSettings(game: Game): ExportManifestGameSettings | undefined {
+  const settings = game.settings
+  if (!settings) return undefined
+  const out: ExportManifestGameSettings = {
+    poseSlots: settings.poseSlots || [],
+    assetCategories: settings.assetCategories || [],
+    encounterTypes: settings.encounterTypes || [],
+    modules: settings.modules || []
+  }
+  if (settings.revealTokenLabel !== undefined) out.revealTokenLabel = settings.revealTokenLabel
+  if (settings.playerLife) {
+    const life: ExportManifestPlayerLife = {
+      ...settings.playerLife,
+      newContainerArrivesFull: true
+    }
+    out.playerLife = life
+  }
+  return out
+}
+
+export function collectLibraryFiles(pipeline: AssetPipelineProject, gameId: string): ExportFilePlan[] {
+  const files: ExportFilePlan[] = []
+  const seen = new Set<string>()
+  const add = (source: string | undefined, rel: string) => {
+    if (!source || seen.has(rel)) return
+    seen.add(rel)
+    files.push({ source, rel })
+  }
+
+  for (const asset of (pipeline.visualAssets || []).filter((a) => a.gameId === gameId)) {
+    if (asset.image) add(asset.image, libraryRel('visuals', asset.id, asset.image))
+    for (const state of (pipeline.assetStates || []).filter((s) => s.assetId === asset.id)) {
+      if (state.file) add(state.file, libraryRel('visuals', `${asset.id}_${state.id}`, state.file))
+    }
+  }
+  for (const audio of (pipeline.audioAssets || []).filter((a) => a.gameId === gameId)) {
+    if (audio.file) add(audio.file, libraryRel('audio', audio.id, audio.file))
+  }
+  for (const font of (pipeline.fonts || []).filter((f) => f.gameId === gameId)) {
+    if (font.file) add(font.file, libraryRel('fonts', font.id, font.file))
+  }
+  return files
+}
+
+function visualForExport(asset: VisualAsset, pipeline: AssetPipelineProject): ExportManifestVisualAsset {
+  const states = (pipeline.assetStates || [])
+    .filter((s) => s.assetId === asset.id)
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      file: s.file ? libraryRel('visuals', `${asset.id}_${s.id}`, s.file) : s.file,
+      sha256: s.file ? sha256File(s.file) : undefined
+    }))
+  const image = asset.image ? libraryRel('visuals', asset.id, asset.image) : undefined
+  const out: ExportManifestVisualAsset = {
+    id: asset.id,
+    name: asset.name,
+    category: asset.category,
+    defaultStateId: asset.defaultStateId,
+    image,
+    sha256: asset.image ? sha256File(asset.image) : undefined,
+    pixelSize: asset.pixelSize,
+    states: states.length > 0 ? states : undefined
+  }
+  if (asset.key) out.key = asset.key
+  return out
+}
+
+function audioForExport(asset: AudioAsset): ExportManifestAudioAsset {
+  return {
+    id: asset.id,
+    name: asset.name,
+    kind: asset.kind,
+    file: libraryRel('audio', asset.id, asset.file),
+    sha256: sha256File(asset.file),
+    durationSec: asset.durationSec
+  }
+}
+
+function fontForExport(font: Font): ExportManifestFont {
+  const out: ExportManifestFont = {
+    id: font.id,
+    name: font.name,
+    family: font.family,
+    source: font.source
+  }
+  if (font.fallback) out.fallback = font.fallback
+  if (font.weight) out.weight = font.weight
+  if (font.style) out.style = font.style
+  if (font.file) {
+    out.file = libraryRel('fonts', font.id, font.file)
+    out.sha256 = sha256File(font.file)
+  }
+  return out
+}
+
+export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): {
+  settings?: ExportManifestGameSettings
+  difficultyProfiles?: AssetPipelineProject['difficultyProfiles']
+  worlds?: AssetPipelineProject['worlds']
+  stages?: AssetPipelineProject['stages']
+  regions?: AssetPipelineProject['regions']
+  encounters?: AssetPipelineProject['encounters']
+  enemies?: AssetPipelineProject['enemies']
+  attackTables?: AssetPipelineProject['attackTables']
+  npcs?: AssetPipelineProject['npcs']
+  dialogues?: AssetPipelineProject['dialogues']
+  flags?: GameFlag[]
+  triggers?: AssetPipelineProject['triggers']
+  revealTokens?: AssetPipelineProject['revealTokens']
+  revealTokenRules?: ExportManifestRevealTokenRules
+  tuningProfiles?: AssetPipelineProject['gameDefinitions'][number]['tuningProfiles']
+  scenes?: ExportManifestScene[]
+  visualAssets?: ExportManifestVisualAsset[]
+  audioAssets?: ExportManifestAudioAsset[]
+  fonts?: ExportManifestFont[]
+} {
+  const gameId = game.id
+  const inGame = <T extends { gameId: string }>(rows: T[] | undefined): T[] =>
+    (rows || []).filter((r) => r.gameId === gameId)
+
+  const definition = (pipeline.gameDefinitions || []).find((d) => d.gameId === gameId)
+  const scenes: ExportManifestScene[] = inGame(pipeline.scenes).map((s) => {
+    const row: ExportManifestScene = { id: s.id, name: s.name }
+    if (s.key) row.key = s.key
+    if (s.storyboardId) row.storyboardId = s.storyboardId
+    return row
+  })
+
+  return {
+    settings: buildSettings(game),
+    difficultyProfiles: inGame(pipeline.difficultyProfiles),
+    worlds: inGame(pipeline.worlds),
+    stages: inGame(pipeline.stages),
+    regions: inGame(pipeline.regions),
+    encounters: inGame(pipeline.encounters),
+    enemies: inGame(pipeline.enemies),
+    attackTables: inGame(pipeline.attackTables),
+    npcs: inGame(pipeline.npcs),
+    dialogues: inGame(pipeline.dialogues),
+    flags: inGame(pipeline.flags),
+    triggers: inGame(pipeline.triggers),
+    revealTokens: inGame(pipeline.revealTokens),
+    revealTokenRules: DEFAULT_REVEAL_TOKEN_RULES,
+    tuningProfiles: definition?.tuningProfiles,
+    scenes: scenes.length > 0 ? scenes : undefined,
+    visualAssets: inGame(pipeline.visualAssets).map((a) => visualForExport(a, pipeline)),
+    audioAssets: inGame(pipeline.audioAssets).map(audioForExport),
+    fonts: inGame(pipeline.fonts).map(fontForExport)
+  }
+}
+
+export function omitEmptyCollections<T extends Record<string, unknown>>(obj: T): T {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(obj)) {
+    if (v === undefined) continue
+    if (Array.isArray(v) && v.length === 0) continue
+    out[k] = v
+  }
+  return out as T
+}
+

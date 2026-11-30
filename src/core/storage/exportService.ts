@@ -1,6 +1,6 @@
 import { createHash } from 'crypto'
 import { copyFile, mkdir, readFile, stat, writeFile } from 'fs/promises'
-import { basename, join, relative, isAbsolute, resolve } from 'path'
+import { basename, dirname, join, relative, isAbsolute, resolve } from 'path'
 import { existsSync } from 'fs'
 import type {
   ExportManifest,
@@ -11,7 +11,22 @@ import type {
   ExportManifestPreset,
   ExportManifestStoryboard
 } from '@shared/types/exportManifest'
-import { EXPORT_MANIFEST_SCHEMA_VERSION } from '@shared/types/exportManifest'
+import {
+  EXPORT_MANIFEST_SCHEMA_VERSION,
+  EXPORT_MANIFEST_SCHEMA_MINOR,
+  EXPORT_MANIFEST_SCHEMA_VERSION_V2
+} from '@shared/types/exportManifest'
+import {
+  buildV3Collections,
+  collectLibraryFiles,
+  computeContentHash,
+  omitEmptyCollections,
+  pickStartWorldId,
+  resolveForgeVersion,
+  sha256File,
+  stampValidation,
+  validateExportV3
+} from './exportV3'
 import { getAssetPipeline, updateAssetPipeline } from './studioStorage'
 import { getDataDir } from './dataDir'
 import { resolveBackgroundStillRefs, resolveShotBackgroundImagePath } from '../../shared/storyboard/shotBackground'
@@ -21,9 +36,21 @@ import { requiredPoseSlots } from '../../shared/gameSettings/poseSlots'
 import { generateStoryboardThumbnails } from '../export/storyboardThumbnails'
 import { homedir } from 'os'
 
+export type ManifestSchemaVersion = 2 | 3
+
+export interface ExportManifestOptions {
+  schemaVersion?: ManifestSchemaVersion
+}
+
+function resolveManifestVersion(version?: ManifestSchemaVersion): ManifestSchemaVersion {
+  if (version === 2) return EXPORT_MANIFEST_SCHEMA_VERSION_V2
+  return EXPORT_MANIFEST_SCHEMA_VERSION
+}
+
 /**
  * Expand ~ to home directory
  */
+
 function expandHome(path: string): string {
   if (path.startsWith('~/') || path === '~') {
     return join(homedir(), path.slice(1))
@@ -118,7 +145,8 @@ async function getExportTargetDir(
  */
 export async function validateExport(
   gameId: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<ExportValidation> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
@@ -179,6 +207,13 @@ export async function validateExport(
     }
   }
   
+  const major = resolveManifestVersion(options?.schemaVersion)
+  if (major === 3) {
+    const v3 = validateExportV3(pipeline, gameId)
+    errors.push(...v3.errors)
+    warnings.push(...v3.warnings)
+  }
+
   // Warnings don't prevent export, errors do
   const canExport = errors.length === 0
   
@@ -221,7 +256,8 @@ async function needsCopy(source: string, destination: string): Promise<'new' | '
  */
 export async function generateManifest(
   game: Game,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions & { validation?: ExportValidation }
 ): Promise<ExportManifest> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const characters = pipeline.characters.filter(c => c.gameId === game.id)
@@ -385,12 +421,11 @@ export async function generateManifest(
     }
   })
   
-  // TODO(Step 7 export v3): include Game.settings.playerLife (and related
-  // refillLife / addHeartContainer runtime rules) in the export manifest.
-  // Manifest v2 stays unchanged in this release.
-  return {
-    schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
+  const major = resolveManifestVersion(options?.schemaVersion)
+  const exportedAt = new Date().toISOString()
+  const base: ExportManifest = {
+    schemaVersion: major === 2 ? EXPORT_MANIFEST_SCHEMA_VERSION_V2 : EXPORT_MANIFEST_SCHEMA_VERSION,
+    exportedAt,
     game: {
       id: game.id,
       name: game.name,
@@ -401,6 +436,66 @@ export async function generateManifest(
     presets: manifestPresets,
     storyboards: manifestStoryboards.length > 0 ? manifestStoryboards : undefined
   }
+
+  if (major === 2) {
+    return base
+  }
+
+  const charactersWithHash: ExportManifestCharacter[] = manifestCharacters.map((ch) => ({
+    ...ch,
+    poses: ch.poses.map((pose) => {
+      const character = characters.find((c) => c.id === ch.id)
+      const src = character
+        ? pipeline.poses.find((p) => p.characterId === character.id && p.slot === pose.slot && p.status === 'approved')
+        : undefined
+      const hash = src ? sha256File(src.file) : undefined
+      return hash ? { ...pose, sha256: hash } : pose
+    })
+  }))
+
+  const v3 = validateExportV3(pipeline, game.id)
+  const collections = omitEmptyCollections(buildV3Collections(pipeline, game))
+  const hashEntries: Array<{ rel: string; sha256: string }> = []
+  for (const ch of charactersWithHash) {
+    for (const pose of ch.poses) {
+      if (pose.sha256) hashEntries.push({ rel: pose.file, sha256: pose.sha256 })
+    }
+  }
+  for (const clip of manifestClips) {
+    const src = pipeline.clips.find((c) => c.id === clip.id)
+    if (src) {
+      const hash = sha256File(src.file)
+      if (hash) hashEntries.push({ rel: clip.file, sha256: hash })
+      if (src.thumbnail) {
+        const thumbHash = sha256File(src.thumbnail)
+        if (thumbHash) hashEntries.push({ rel: clip.thumbnail, sha256: thumbHash })
+      }
+    }
+  }
+  for (const planned of collectLibraryFiles(pipeline, game.id)) {
+    const hash = sha256File(planned.source)
+    if (hash) hashEntries.push({ rel: planned.rel, sha256: hash })
+  }
+
+  const startWorldId = pickStartWorldId(pipeline, game.id)
+  return {
+    ...base,
+    schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
+    schemaMinor: EXPORT_MANIFEST_SCHEMA_MINOR,
+    forgeVersion: resolveForgeVersion(),
+    contentHash: computeContentHash(hashEntries),
+    game: {
+      ...base.game,
+      ...(game.key ? { key: game.key } : {}),
+      ...(startWorldId ? { startWorldId } : {})
+    },
+    characters: charactersWithHash,
+    validation: stampValidation(v3, {
+      errors: options?.validation?.errors,
+      warnings: options?.validation?.warnings
+    }),
+    ...collections
+  }
 }
 
 /**
@@ -409,7 +504,8 @@ export async function generateManifest(
 export async function dryRunExport(
   gameId: string,
   targetDirOverride?: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<ExportDryRun> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
@@ -488,6 +584,23 @@ export async function dryRunExport(
       }
     }
   }
+
+  if (resolveManifestVersion(options?.schemaVersion) === 3) {
+    for (const planned of collectLibraryFiles(pipeline, gameId)) {
+      if (!existsSync(planned.source)) continue
+      const destination = join(targetDir, planned.rel)
+      const reason = await needsCopy(planned.source, destination)
+      if (reason !== 'unchanged') {
+        const stats = await stat(planned.source)
+        totalSize += stats.size
+        filesToCopy.push({
+          source: planned.source,
+          destination,
+          reason
+        })
+      }
+    }
+  }
   
   const manifestPath = join(targetDir, 'manifest.json')
   
@@ -506,7 +619,8 @@ export async function dryRunExport(
 export async function exportGame(
   gameId: string,
   targetDirOverride?: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<{
   targetDir: string
   copiedFiles: number
@@ -520,7 +634,7 @@ export async function exportGame(
   }
   
   // Validate first
-  const validation = await validateExport(gameId, dataDirOverride)
+  const validation = await validateExport(gameId, dataDirOverride, options)
   if (!validation.canExport) {
     throw new Error(`Export validation failed: ${validation.errors.join(', ')}`)
   }
@@ -582,9 +696,22 @@ export async function exportGame(
   
   // Generate storyboard thumbnails
   await generateStoryboardThumbnails(pipeline, gameId, targetDir)
+
+  if (resolveManifestVersion(options?.schemaVersion) === 3) {
+    for (const planned of collectLibraryFiles(pipeline, gameId)) {
+      if (!existsSync(planned.source)) continue
+      const destination = join(targetDir, planned.rel)
+      await mkdir(dirname(destination), { recursive: true })
+      const reason = await needsCopy(planned.source, destination)
+      if (reason !== 'unchanged') {
+        await copyFile(planned.source, destination)
+        copiedFiles++
+      }
+    }
+  }
   
   // Generate and write manifest
-  const manifest = await generateManifest(game, dataDirOverride)
+  const manifest = await generateManifest(game, dataDirOverride, { ...options, validation })
   const manifestPath = join(targetDir, 'manifest.json')
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2))
   
