@@ -1,0 +1,138 @@
+{
+  "contentSchemaVersion": 1,
+  "settings": {
+    "playerLife": {
+      "pointsPerHeart": 20,
+      "startingHearts": 5,
+      "maxHearts": 10,
+      "heartsDisplay": "half",
+      "refillOnEncounterStart": true
+    },
+    "modules": [
+      {
+        "id": "hover_test",
+        "label": "Hover test",
+        "typeIds": [
+          "minigame"
+        ],
+        "winConditions": [
+          "reachEnd",
+          "survive"
+        ],
+        "paramSpecs": [
+          {
+            "key": "lanes",
+            "type": "int",
+            "min": 1,
+            "max": 4,
+            "required": true,
+            "default": 2
+          },
+          {
+            "key": "lengthSec",
+            "type": "float",
+            "min": 0,
+            "default": 30
+          },
+          {
+            "key": "durationSec",
+            "type": "float",
+            "min": 0,
+            "default": 30
+          },
+          {
+            "key": "debrisDamage",
+            "type": "float",
+            "min": 0,
+            "default": 20
+          }
+        ]
+      }
+    ]
+  },
+  "triggers": [
+    {
+      "key": "trg-gate-drone-win-fragment",
+      "effects": [
+        {
+          "grantRevealToken": {
+            "tokenId": "@fragment_gate"
+          }
+        },
+        {
+          "addHeartContainer": {
+            "count": 1
+          }
+        }
+      ]
+    }
+  ],
+  "attackTables": [
+    {
+      "key": "gate_drone_attacks",
+      "rows": [
+        {
+          "id": "taser_arc",
+          "label": "Taser Arc",
+          "telegraph": "",
+          "kind": "damage",
+          "weight": 60,
+          "damage": 10,
+          "counter": {
+            "kind": "perfectRound",
+            "result": "cancel"
+          },
+          "poseSlot": "attack_arch",
+          "heroPoseSlot": "hurt"
+        },
+        {
+          "id": "scan_jam",
+          "label": "Scan Jam",
+          "telegraph": "",
+          "kind": "extendPattern",
+          "weight": 25,
+          "params": {
+            "by": 1
+          },
+          "minRound": 2,
+          "counter": {
+            "kind": "perfectRound",
+            "result": "cancel"
+          }
+        },
+        {
+          "id": "alarm_pulse",
+          "label": "Alarm Pulse",
+          "telegraph": "",
+          "kind": "damage",
+          "weight": 15,
+          "damage": 20,
+          "minRound": 2,
+          "counter": {
+            "kind": "perfectRound",
+            "result": "halve"
+          }
+        }
+      ]
+    }
+  ],
+  "gameDefinition": {
+    "themeSlots": [
+      {
+        "id": "bc675c18-28e8-4063-9fa4-f6005c2ce32e",
+        "name": "Battle HUD",
+        "description": "3 lock icons / Lock Progress strip, Hearts HUD next to the lock strip, portraits, WATCH/YOUR TURN/MISS/VICTORY/DEFEATED, pause stub. No enemy-HP bar for this encounter.",
+        "reference": "Adventure battle HUD in Adventure_Puzzle; Lock Indicator + Lock Progress assets"
+      }
+    ],
+    "mvpBoard": [
+      {
+        "id": "e3d9dfd3-8199-4111-b33a-2dc28c66a945",
+        "item": "Gate / pad / lock UI",
+        "type": "system",
+        "status": "needed",
+        "notes": "Compose Environment, keypad housing, buttons 1-9, Lock Progress 0\u20133 Open (and Lock Indicator if used). Hearts HUD next to the lock strip. Auto-built, no Inspector."
+      }
+    ]
+  }
+}

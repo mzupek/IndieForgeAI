@@ -131,6 +131,18 @@ Filename auto-map uses the character's effective slots, **longest key first** (`
 
 ---
 
+### Player life
+
+Optional `Game.settings.playerLife`. Defaults: 20 points per heart, 5 starting hearts, half-heart display, refill on encounter start. Max hearts is optional. Max points are derived (never stored). Earned containers use the auto int flag `life_heart_containers`.
+
+```
+forge game settings life show --game <id> [--json]
+forge game settings life set --game <id> [--points-per-heart n] [--starting-hearts n] [--max-hearts n] [--display whole|half] [--refill-on-encounter-start true|false] [--dry-run] [--json]
+forge game settings life clear --game <id> [--dry-run] [--json]
+```
+
+`refillLife: true` restores life to the current max. It is refused on `onEncounterLose` and `Encounter.onLose`. `addHeartContainer: { count }` raises max life, capped at `maxHearts`. When `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn (tuning `*Damage` / `damagePerHit`, attack-table `damage`). A trigger with `grantRevealToken` and no `addHeartContainer` warns unless `RevealToken.grantsHeartContainer` is `false`. `Encounter.onLose` may `startEncounter` the same encounter (self-restart) with no loop error. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. `content apply` / `content export` round-trip `playerLife` and the new effects. Manifest v2 is unchanged (TODO: Step 7 export v3).
+
 ### World structure
 
 World, Stage, Encounter, and Region records are per-game. Types and modules come from `game.settings` (no title-specific unions). `show` / `update` / `remove` accept a uuid or `@key`. Optional `key` slugs are unique per game and record type.
@@ -407,7 +419,7 @@ List wraps `{ "paramSpecs": [ ... ] }`. Add / remove wrap `{ "module": { ... }, 
 
 ### Story flags, conditions, and triggers (Step 3)
 
-Per-game story flags and reusable condition / effect objects. Old `unlockAfter`, `clearedBy`, and `hotspot.encounterId` keep working as shorthand. When both `unlockAfter` and `unlockCondition` are set, both must pass. `hotspot.encounterId` still behaves like a `startEncounter` trigger. Progress is flags earned through play — no currency, prices, energy, XP, or reward fields. No game names are hardcoded. **`contentSchemaVersion` stays 1**. No migrate.
+Per-game story flags and reusable condition / effect objects. Old `unlockAfter`, `clearedBy`, and `hotspot.encounterId` keep working as shorthand. When both `unlockAfter` and `unlockCondition` are set, both must pass. `hotspot.encounterId` still behaves like a `startEncounter` trigger. Progress is flags earned through play. Gameplay life and hearts (playerLife, refillLife, addHeartContainer) are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money. No game names are hardcoded. **`contentSchemaVersion` stays 1**. No migrate.
 
 ```bash
 forge flag list --game <id> [--json]
@@ -485,7 +497,7 @@ Example bundle (docs only): `docs/samples/world1-intro-content.json` (apply on t
 
 ### Story canon (same schema v2 — no bump)
 
-Indie Forge holds approved story canon. Notion holds drafts. Game-agnostic: reveal tokens are `RevealToken` records; a game sets `settings.revealTokenLabel` (e.g. "Memory fragment") in **data**. Progress is flags earned through play. Rewards come from interactions, never pickups. No currency/XP/loot.
+Indie Forge holds approved story canon. Notion holds drafts. Game-agnostic: reveal tokens are `RevealToken` records; a game sets `settings.revealTokenLabel` (e.g. "Memory fragment") in **data**. Progress is flags earned through play. Rewards come from interactions, never pickups. Gameplay life and hearts are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money.
 
 **`contentSchemaVersion` stays 1**. No migrate. Optional arrays `storyCircles` and `revealTokens` are filled in memory when missing. `content apply` can create **characters**.
 

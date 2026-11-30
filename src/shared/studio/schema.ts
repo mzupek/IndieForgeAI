@@ -4,6 +4,7 @@
  */
 
 import type { AssetPipelineProject, Game, GameSettings } from '../types/assetPipeline'
+import { normalizePlayerLife } from '../gameSettings/playerLife'
 
 /** Highest studio.json / assetPipeline.schemaVersion this build can open or save. */
 export const STUDIO_SCHEMA_VERSION = 2
@@ -109,6 +110,15 @@ export function normalizeStudioInMemory(studio: StudioFile): StudioFile {
   p.dialogues = ensureArray(p.dialogues)
   p.storyCircles = ensureArray(p.storyCircles)
   p.revealTokens = ensureArray(p.revealTokens)
+
+  // Optional playerLife fields are filled in memory when the object exists.
+  // Games without playerLife stay unchanged (no invent, no schema bump).
+  for (const game of p.games || []) {
+    if (game.settings?.playerLife) {
+      const filled = normalizePlayerLife(game.settings.playerLife)
+      if (filled) game.settings.playerLife = filled
+    }
+  }
 
   for (const shot of p.storyboardShots) {
     if (shot.layers) {

@@ -1101,6 +1101,18 @@ function parseBundle(raw: unknown): ContentBundle {
     }
     bundle[name] = obj[name] as Record<string, unknown>[]
   }
+  if (obj.settings !== undefined) {
+    if (!obj.settings || typeof obj.settings !== 'object' || Array.isArray(obj.settings)) {
+      throw new Error('bundle.settings must be an object')
+    }
+    bundle.settings = obj.settings as Record<string, unknown>
+  }
+  if (obj.gameDefinition !== undefined) {
+    if (!obj.gameDefinition || typeof obj.gameDefinition !== 'object' || Array.isArray(obj.gameDefinition)) {
+      throw new Error('bundle.gameDefinition must be an object')
+    }
+    bundle.gameDefinition = obj.gameDefinition as Record<string, unknown>
+  }
   return bundle
 }
 
@@ -1147,6 +1159,7 @@ export interface ContentExportFile {
     encounterTypes: string[]
     modules: NonNullable<AssetPipelineProject['games'][number]['settings']>['modules']
     revealTokenLabel?: string
+    playerLife?: NonNullable<AssetPipelineProject['games'][number]['settings']>['playerLife']
   }
   worlds: World[]
   stages: Stage[]
@@ -1180,7 +1193,8 @@ export async function exportContent(
     settings: {
       encounterTypes: [...(game.settings?.encounterTypes || [])],
       modules: [...(game.settings?.modules || [])],
-      revealTokenLabel: game.settings?.revealTokenLabel
+      revealTokenLabel: game.settings?.revealTokenLabel,
+      playerLife: game.settings?.playerLife
     },
     worlds: worldsOf(pipeline, gameId),
     stages: stagesOf(pipeline, gameId),

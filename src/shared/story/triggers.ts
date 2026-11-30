@@ -84,7 +84,11 @@ export function validateTrigger(
   if (trigger.condition) {
     issues.push(...validateCondition(pipeline, trigger.gameId, trigger.condition, `${path}.condition`))
   }
-  issues.push(...validateEffects(pipeline, trigger.gameId, trigger.effects || [], `${path}.effects`))
+  issues.push(
+    ...validateEffects(pipeline, trigger.gameId, trigger.effects || [], `${path}.effects`, {
+      location: trigger.kind
+    })
+  )
   return issues
 }
 

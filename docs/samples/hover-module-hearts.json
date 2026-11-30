@@ -1,0 +1,49 @@
+{
+  "contentSchemaVersion": 1,
+  "settings": {
+    "modules": [
+      {
+        "id": "hover_test",
+        "label": "Hover test",
+        "typeIds": [
+          "minigame"
+        ],
+        "winConditions": [
+          "reachEnd",
+          "survive"
+        ],
+        "paramSpecs": [
+          {
+            "key": "lengthSec",
+            "type": "float",
+            "min": 0,
+            "required": false,
+            "default": 30
+          },
+          {
+            "key": "durationSec",
+            "type": "float",
+            "min": 0,
+            "required": false,
+            "default": 30
+          },
+          {
+            "key": "debrisDamage",
+            "type": "float",
+            "min": 0,
+            "default": 20,
+            "required": false
+          }
+        ]
+      }
+    ]
+  },
+  "gameDefinition": {
+    "themeSlots": [
+      {
+        "name": "Hearts HUD",
+        "description": "Shared hearts HUD with full, half, and empty states, reused by battle and hover encounters."
+      }
+    ]
+  }
+}

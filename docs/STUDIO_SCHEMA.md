@@ -128,7 +128,7 @@ Optional `Game.settings.modules[].paramSpecs`. No migrate. No freemium / currenc
 
 ## Step 3 (same schema v2 — no bump)
 
-Optional top-level `flags` and `triggers` arrays, filled in memory when missing. Optional `Stage.unlockCondition`, `Encounter.onWin` / `onLose`, `RegionHotspot.triggerId`. No migrate. No freemium / currency / reward / XP / energy / price fields. Progress is flags earned through play. Still poses only.
+Optional top-level `flags` and `triggers` arrays, filled in memory when missing. Optional `Stage.unlockCondition`, `Encounter.onWin` / `onLose`, `RegionHotspot.triggerId`. No migrate. Gameplay life and hearts (playerLife, refillLife, addHeartContainer) are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money. Progress is flags earned through play. Still poses only.
 
 - **GameFlag:** `id`, optional `key`, `gameId`, `name`, `type` (`bool` | `int`), `default` (bool or integer matching type), `scope` (`game` | `world`), optional `description`.
 - **Condition:** `{ all: Condition[] }` | `{ any: Condition[] }` | `{ not: Condition }` | `{ flag: { flagId, op: eq|ne|gte|lte, value } }` | `{ stageCleared: { stageId } }` | `{ encounterWon: { encounterId } }`. Validated against real ids. `gte`/`lte` only on int flags.
@@ -143,7 +143,7 @@ Optional top-level `flags` and `triggers` arrays, filled in memory when missing.
 
 ## Step 4 (same schema v2 — no bump)
 
-Optional top-level `npcs` and `dialogues` arrays, filled in memory when missing. No migrate. No freemium / currency / reward / XP / energy / price fields. Still poses only.
+Optional top-level `npcs` and `dialogues` arrays, filled in memory when missing. No migrate. Gameplay life and hearts (playerLife, refillLife, addHeartContainer) are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money. Still poses only.
 
 - **Npc:** `id`, optional `key`, `gameId`, `characterId` (existing Character; `corePosesRequired` may be false), `displayName`, `role`, `placements[]` `{ regionId, anchorId, condition?, interactTriggerId? }`, optional `defaultDialogueId`, optional `notes`.
 - **Dialogue:** `id`, optional `key`, `gameId`, `name`, `startNodeId`, `nodes[]`, optional `entryVariants[]` `{ condition, startNodeId }`, optional `notes`.
@@ -170,3 +170,18 @@ Optional top-level `storyCircles` and `revealTokens` arrays, plus optional `Char
 - `seedDefaultGames` and the Neon Recall Game Definition markdown special case (flagged only)
 - ScenesView / StoryboardEditor store-refresh bug (deferred)
 - Visual map editor (step 6)
+
+## Player life (same schema v2 — no bump)
+
+Optional `Game.settings.playerLife`: `{ pointsPerHeart` (int > 0, default 20), `startingHearts` (int > 0, default 5), `maxHearts?` (int >= startingHearts), `heartsDisplay`: `'whole'` | `'half'` (default `'half'`), `refillOnEncounterStart` (boolean, default true) `}`. Filled in memory when the object is present; games without `playerLife` load unchanged. No migrate. No schemaVersion bump.
+
+- Max points are **derived**: `(startingHearts + earned containers) * pointsPerHeart`, then scaled by `DifficultyProfile.heroHpMultiplier` (1.5 → 7.5 hearts, 1 → 5, 0.7 → 3.5). Display rounds to half hearts (or whole hearts if `heartsDisplay` is `whole`). Do not store `maxPoints`.
+- Progress for extra containers is the automatic int flag `life_heart_containers` (same idea as `revealed_<key>` auto flags).
+- **Effects:** `refillLife: true` restores life to the current max. Allowed on `onHotspot`, `onEnterRegion`, `onStageEnter`, `onEncounterWin`, `onDialogueEnd`, dialogue effects, and `Encounter.onWin`. **Error** on `onEncounterLose` and `Encounter.onLose` (no mid-fight refills).
+- **Effects:** `addHeartContainer: { count: int>0 }` raises max life by `count * pointsPerHeart`, capped at `maxHearts`.
+- **Lints (warnings only):** when `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn. That covers tuning params named `*Damage` or `damagePerHit`, and attack-table row `damage`. A trigger whose effects include `grantRevealToken` but no `addHeartContainer` warns; silence it with `RevealToken.grantsHeartContainer: false`.
+- `Encounter.onLose` / `onEncounterLose` may `startEncounter` the **same** encounter (a self-restart / redo that run) with no loop error.
+- Losing at 0 life is a **global runtime rule**. Modules do not need a life-zero win condition.
+- `content apply` / `content export` round-trip `settings.playerLife` and the new effects. Optional `gameDefinition` patches in a content bundle are merged by id. **`contentSchemaVersion` stays 1**. Export **manifest v2 is unchanged**; playerLife is planned for the Step 7 export v3.
+- `forge game settings life set|show|clear --game <id>`.
+

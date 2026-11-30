@@ -166,3 +166,11 @@ This keeps storyboards as the primary place for juice (effects in narrative cont
 ## No Cold Lock
 
 Per Matt's approval on 2026-11-04, Phase A keep/cut/invent is **not locked cold**. Definitions are editable, and humans can revise scope/content as needed. Engineering agents re-read definitions on each run.
+
+## Player life and Hearts HUD
+
+Gameplay life is game settings, not a Game Definition currency field. `Game.settings.playerLife` plus the effects `refillLife` and `addHeartContainer` are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money.
+
+Theme slots can reuse a shared **Hearts HUD** (full / half / empty states) across battle and hover encounters. Difficulty profiles should show the resulting hearts from `heroHpMultiplier` once player life is enabled. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. A hover module can declare win conditions `reachEnd` (`lengthSec`) and `survive` (`durationSec`) and a `debrisDamage` tuning param (use a multiple of `pointsPerHeart/2`).
+
+See `docs/samples/hover-module-hearts.json` and `docs/samples/player-life-content.json`. Export manifest v2 stays unchanged; playerLife belongs in the Step 7 export v3.

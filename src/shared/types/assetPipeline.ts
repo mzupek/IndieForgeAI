@@ -193,6 +193,26 @@ export interface GameEncounterModule {
   paramSpecs?: ModuleParamSpec[]
 }
 
+export type HeartsDisplay = 'whole' | 'half'
+
+/**
+ * Gameplay life and hearts. Optional; missing means the game has not opted in.
+ * Max points are derived as (startingHearts + earned containers) * pointsPerHeart
+ * (then scaled by DifficultyProfile.heroHpMultiplier). Do not store maxPoints.
+ */
+export interface PlayerLifeSettings {
+  /** Integer > 0. Default 20. */
+  pointsPerHeart: number
+  /** Integer > 0. Default 5. */
+  startingHearts: number
+  /** Integer >= startingHearts. Omit for no cap. */
+  maxHearts?: number
+  /** Default 'half'. */
+  heartsDisplay: HeartsDisplay
+  /** Default true. */
+  refillOnEncounterStart: boolean
+}
+
 export interface GameSettings {
   poseSlots: GamePoseSlotDef[]
   assetCategories: GameAssetCategoryDef[]
@@ -203,6 +223,8 @@ export interface GameSettings {
    * Missing means "Reveal token". Data, not app-code game names.
    */
   revealTokenLabel?: string
+  /** Optional gameplay life. Filled in memory when present; not invented on load. */
+  playerLife?: PlayerLifeSettings
 }
 
 /**
@@ -918,6 +940,10 @@ export type Effect =
   | { moveToRegion: { regionId: string; anchorId?: string } }
   | { returnToWorldMap: true }
   | { grantRevealToken: { tokenId: string } }
+  /** Restore life to the current max. Not allowed on lose. */
+  | { refillLife: true }
+  /** Raise max life by count * pointsPerHeart, stored on life_heart_containers. */
+  | { addHeartContainer: { count: number } }
 
 export type TriggerKind =
   | 'onHotspot'
@@ -1053,6 +1079,11 @@ export interface RevealToken {
   chapter?: string
   /** Auto-created bool flag (key revealed_<token.key>) that conditions can test. */
   flagId: string
+  /**
+   * When false, a trigger that grants this token without addHeartContainer
+   * does not warn. Missing / true keeps the lint.
+   */
+  grantsHeartContainer?: boolean
   canonStatus?: CanonStatus
   schemaVersion: number
   createdAt: string

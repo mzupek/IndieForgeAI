@@ -11,6 +11,7 @@ import { applyGrantRevealToken } from './revealTokens'
 import { playDialogue } from './dialogue'
 import { ADVENTURE_LENS_TEMPLATE } from './templates/adventureLens'
 import { applyStoryTemplateToGame } from './templates'
+import { HEART_CONTAINERS_FLAG_KEY, lintPlayerLife } from '../gameSettings/playerLife'
 
 const now = '2026-01-01T00:00:00.000Z'
 
@@ -244,10 +245,80 @@ function testTemplateDataHasNoGameTitle() {
   console.log('✓ template is game-agnostic and copies into a new game')
 }
 
+
+function testPlayerLifeCanon() {
+  const p = base()
+  const { result, pipeline } = applyContentBundleIsolated(p, 'game-a', {
+    settings: {
+      playerLife: {
+        pointsPerHeart: 20,
+        startingHearts: 5,
+        maxHearts: 10,
+        heartsDisplay: 'half',
+        refillOnEncounterStart: true
+      }
+    },
+    revealTokens: [
+      {
+        key: 'fragment_gate',
+        title: 'The gate',
+        text: 'A sealed door.',
+        order: 1,
+        canonStatus: 'draft',
+        grantsHeartContainer: false
+      }
+    ],
+    dialogues: [
+      {
+        key: 'dlg-life',
+        name: 'Life',
+        startNodeId: 'give',
+        nodes: [
+          {
+            id: 'give',
+            speaker: 'narrator',
+            text: 'A new container.',
+            effects: [{ addHeartContainer: { count: 1 } }, { refillLife: true }]
+          }
+        ],
+        canonStatus: 'draft'
+      }
+    ]
+  })
+  assert.equal(result.issues.filter((i) => i.level === 'error').length, 0, result.issues.map((i) => i.message).join('\n'))
+  assert.ok(
+    result.updates.some((u) => u.type === 'gameSettings'),
+    'playerLife apply should report a gameSettings update'
+  )
+  const life = pipeline.games[0]!.settings!.playerLife
+  assert.equal(life?.pointsPerHeart, 20)
+  assert.equal(life?.startingHearts, 5)
+  assert.equal(life?.maxHearts, 10)
+  const flag = (pipeline.flags || []).find((f) => f.key === HEART_CONTAINERS_FLAG_KEY)
+  assert.ok(flag, 'life_heart_containers flag is created')
+  assert.equal(flag!.type, 'int')
+  assert.ok(
+    result.creates.some((c) => c.type === 'flag' && c.key === HEART_CONTAINERS_FLAG_KEY),
+    'auto heart-containers flag should be reported as a create'
+  )
+  const token = pipeline.revealTokens!.find((tok) => tok.key === 'fragment_gate')!
+  assert.equal(token.grantsHeartContainer, false)
+  const dlg = pipeline.dialogues!.find((d) => d.key === 'dlg-life')!
+  const kinds = JSON.stringify(dlg.nodes[0]!.effects)
+  assert.match(kinds, /addHeartContainer/)
+  assert.match(kinds, /refillLife/)
+  const play = playDialogue(pipeline, dlg, {})
+  assert.equal(play.flags.find((f) => f.key === HEART_CONTAINERS_FLAG_KEY)?.value, 1)
+  const lints = lintPlayerLife(pipeline, 'game-a')
+  assert.equal(lints.filter((i) => /grantRevealToken/.test(i.message)).length, 0)
+  console.log('✓ playerLife apply, auto flag, addHeartContainer play, grantsHeartContainer silence')
+}
+
 function main() {
   testStep6DraftWarnsApprovedErrors()
   testApplyCharactersAndTokens()
   testTemplateDataHasNoGameTitle()
+  testPlayerLifeCanon()
   console.log('\n✓ canon tests passed')
 }
 

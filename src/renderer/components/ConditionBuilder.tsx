@@ -18,6 +18,8 @@ type EffectKind =
   | 'moveToRegion'
   | 'returnToWorldMap'
   | 'grantRevealToken'
+  | 'refillLife'
+  | 'addHeartContainer'
 
 function condKind(c: Condition | undefined): CondKind {
   if (!c) return 'none'
@@ -49,6 +51,8 @@ function effectKind(e: Effect): EffectKind {
   if ('playScene' in e) return 'playScene'
   if ('moveToRegion' in e) return 'moveToRegion'
   if ('grantRevealToken' in e) return 'grantRevealToken'
+  if ('refillLife' in e) return 'refillLife'
+  if ('addHeartContainer' in e) return 'addHeartContainer'
   return 'returnToWorldMap'
 }
 
@@ -62,6 +66,8 @@ function emptyEffect(kind: EffectKind): Effect {
   if (kind === 'playScene') return { playScene: { sceneId: '' } }
   if (kind === 'moveToRegion') return { moveToRegion: { regionId: '' } }
   if (kind === 'grantRevealToken') return { grantRevealToken: { tokenId: '' } }
+  if (kind === 'refillLife') return { refillLife: true }
+  if (kind === 'addHeartContainer') return { addHeartContainer: { count: 1 } }
   return { returnToWorldMap: true }
 }
 
@@ -321,6 +327,8 @@ export function EffectList({
                 <option value="moveToRegion">moveToRegion</option>
                 <option value="returnToWorldMap">returnToWorldMap</option>
                 <option value="grantRevealToken">grantRevealToken</option>
+                <option value="refillLife">refillLife</option>
+                <option value="addHeartContainer">addHeartContainer</option>
               </select>
               <button
                 type="button"
@@ -461,6 +469,25 @@ export function EffectList({
                   </option>
                 ))}
               </select>
+            )}
+            {'addHeartContainer' in effect && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.85rem' }}>
+                count
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={effect.addHeartContainer.count}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const copy = value.slice()
+                    const count = Math.max(1, Math.floor(Number(e.target.value) || 1))
+                    copy[i] = { addHeartContainer: { count } }
+                    onChange(copy)
+                  }}
+                  style={{ width: '4.5rem' }}
+                />
+              </label>
             )}
             {'grantRevealToken' in effect && (
               <select

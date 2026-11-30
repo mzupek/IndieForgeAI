@@ -8,7 +8,7 @@ This document is the apply/export contract. No game titles belong in app code. P
 
 - Progress is **flags earned through play**.
 - Rewards come from **interactions** (dialogue choice, encounter win, hotspot trigger). Never passive pickups.
-- No currency, XP, loot, energy, or price fields.
+- Gameplay life and hearts (playerLife, refillLife, addHeartContainer) are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money.
 
 ## Entity: Character story profile
 

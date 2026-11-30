@@ -29,7 +29,10 @@ import {
   removeGamePoseSlot,
   setCharacterCorePosesRequired,
   updateEncounterModule,
-  updateGameSettingsFromFile
+  updateGameSettingsFromFile,
+  getPlayerLife,
+  setPlayerLife,
+  clearPlayerLife
 } from '@core/storage/gameSettingsService'
 import { getAssetPipeline } from '@core/storage/studioStorage'
 import { requireGame } from '@core/storage/gameSettingsService'
@@ -787,6 +790,93 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
         })
         printOrJson({ module: def, dryRun: Boolean(opts.dryRun) }, opts, () => {
           console.log(`${opts.dryRun ? 'Would remove' : 'Removed'} param '${options.key}' from ${def.id}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+
+  const lifeCmd = settingsCmd.command('life').description('Gameplay life and hearts (playerLife)')
+  lifeCmd
+    .command('show')
+    .description('Show playerLife for a game (empty if not set)')
+    .requiredOption('--game <id>', 'Game ID')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        if (!opts.game) throw new Error('--game is required')
+        const life = await getPlayerLife(opts.game, { dataDirOverride: dir(opts) })
+        printOrJson({ playerLife: life || null }, opts, () => {
+          if (!life) {
+            console.log('playerLife is not set')
+            return
+          }
+          console.log(`pointsPerHeart: ${life.pointsPerHeart}`)
+          console.log(`startingHearts: ${life.startingHearts}`)
+          if (life.maxHearts !== undefined) console.log(`maxHearts: ${life.maxHearts}`)
+          console.log(`heartsDisplay: ${life.heartsDisplay}`)
+          console.log(`refillOnEncounterStart: ${life.refillOnEncounterStart}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+  lifeCmd
+    .command('set')
+    .description('Set or update playerLife (defaults: 20 points, 5 hearts, half display, refill on encounter start)')
+    .requiredOption('--game <id>', 'Game ID')
+    .option('--points-per-heart <n>', 'Integer > 0 (default 20)', (v: string) => Number(v))
+    .option('--starting-hearts <n>', 'Integer > 0 (default 5)', (v: string) => Number(v))
+    .option('--max-hearts <n>', 'Integer >= startingHearts', (v: string) => Number(v))
+    .option('--display <mode>', "whole or half (default half)")
+    .option('--refill-on-encounter-start <bool>', 'true or false (default true)')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        if (!opts.game) throw new Error('--game is required')
+        const patch: Record<string, unknown> = {}
+        if (options.pointsPerHeart !== undefined) patch.pointsPerHeart = options.pointsPerHeart
+        if (options.startingHearts !== undefined) patch.startingHearts = options.startingHearts
+        if (options.maxHearts !== undefined) patch.maxHearts = options.maxHearts
+        if (options.display !== undefined) patch.heartsDisplay = options.display
+        if (options.refillOnEncounterStart !== undefined) {
+          const raw = String(options.refillOnEncounterStart).toLowerCase()
+          if (raw !== 'true' && raw !== 'false') {
+            throw new Error('--refill-on-encounter-start must be true or false')
+          }
+          patch.refillOnEncounterStart = raw === 'true'
+        }
+        const life = await setPlayerLife(opts.game, patch, {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun)
+        })
+        printOrJson({ playerLife: life, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would set' : 'Set'} playerLife: ${life.startingHearts} hearts × ${life.pointsPerHeart} points (${life.heartsDisplay})`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+  lifeCmd
+    .command('clear')
+    .description('Remove playerLife from a game (does not delete the heart-containers flag)')
+    .requiredOption('--game <id>', 'Game ID')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        if (!opts.game) throw new Error('--game is required')
+        const result = await clearPlayerLife(opts.game, {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun)
+        })
+        printOrJson({ ...result, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          if (!result.cleared) console.log('playerLife was not set')
+          else console.log(`${opts.dryRun ? 'Would clear' : 'Cleared'} playerLife`)
         })
       } catch (err) {
         outputError(err, opts)

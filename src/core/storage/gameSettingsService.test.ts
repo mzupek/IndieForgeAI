@@ -24,8 +24,12 @@ import {
   removeGameAssetCategory,
   removeGamePoseSlot,
   removeModuleParamSpec,
-  updateEncounterModule
+  updateEncounterModule,
+  setPlayerLife,
+  getPlayerLife,
+  clearPlayerLife
 } from './gameSettingsService'
+import { HEART_CONTAINERS_FLAG_KEY } from '../../shared/gameSettings/playerLife'
 
 const now = '2026-01-01T00:00:00.000Z'
 
@@ -447,6 +451,32 @@ async function testParamSpecs() {
   console.log('✓ module paramSpecs CRUD + isolation + label update keeps specs')
 }
 
+
+async function testPlayerLife() {
+  await withDir(async (dir) => {
+    const created = await setPlayerLife('game-a', {}, { dataDirOverride: dir })
+    assert.equal(created.pointsPerHeart, 20)
+    assert.equal(created.startingHearts, 5)
+    assert.equal(created.heartsDisplay, 'half')
+    assert.equal(created.refillOnEncounterStart, true)
+    const shown = await getPlayerLife('game-a', { dataDirOverride: dir })
+    assert.deepEqual(shown, created)
+    const studio = await readStudio(dir)
+    const flag = (studio.assetPipeline.flags || []).find((f) => f.gameId === 'game-a' && f.key === HEART_CONTAINERS_FLAG_KEY)
+    assert.ok(flag, 'auto flag life_heart_containers should exist')
+    assert.equal(flag!.type, 'int')
+    const noneB = await getPlayerLife('game-b', { dataDirOverride: dir })
+    assert.equal(noneB, undefined)
+    const cleared = await clearPlayerLife('game-a', { dataDirOverride: dir })
+    assert.equal(cleared.cleared, true)
+    assert.equal(await getPlayerLife('game-a', { dataDirOverride: dir }), undefined)
+    const dry = await setPlayerLife('game-a', { startingHearts: 8, maxHearts: 10 }, { dataDirOverride: dir, dryRun: true })
+    assert.equal(dry.startingHearts, 8)
+    assert.equal(await getPlayerLife('game-a', { dataDirOverride: dir }), undefined)
+  })
+  console.log('✓ playerLife set/show/clear + auto flag + dry-run + isolation')
+}
+
 async function main() {
   await testLayeredSlotsAndIsolation()
   await testInUseRefuse()
@@ -455,6 +485,7 @@ async function main() {
   await testExportCompatibility()
   await testWinConditions()
   await testParamSpecs()
+  await testPlayerLife()
   console.log('\n✓ gameSettingsService tests passed')
 }
 

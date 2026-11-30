@@ -104,8 +104,13 @@ import {
   validateRevealToken
 } from '../story/revealTokens'
 import { bindStoryProfile, parseStoryProfile, validateStoryProfile } from '../story/profiles'
+import { ensureHeartContainersFlag, HEART_CONTAINERS_FLAG_KEY, lintPlayerLife, normalizePlayerLife, parsePlayerLife } from '../gameSettings/playerLife'
+import { ensureGameSettings, normalizeModule } from '../gameSettings/encounterSettings'
+import { applyDefinitionMergePatch } from '../gameDefinition/definitionPatch'
 
 export interface ContentBundle {
+  settings?: Record<string, unknown>
+  gameDefinition?: Record<string, unknown>
   worlds?: Record<string, unknown>[]
   stages?: Record<string, unknown>[]
   encounters?: Record<string, unknown>[]
@@ -140,6 +145,8 @@ export interface ApplyRecordResult {
     | 'character'
     | 'storyCircle'
     | 'revealToken'
+    | 'gameSettings'
+    | 'gameDefinition'
   action: ApplyAction
   id: string
   key?: string
@@ -543,6 +550,149 @@ function optionalCanon(
 /**
  * Mutates `pipeline`. Throws ContentApplyError if any error-level issues.
  */
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b)
+}
+
+function applyIncomingSettingsAndDefinition(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  bundle: ContentBundle,
+  issues: ContentIssue[],
+  now: string
+): { creates: ApplyRecordResult[]; updates: ApplyRecordResult[]; unchanged: ApplyRecordResult[] } {
+  const creates: ApplyRecordResult[] = []
+  const updates: ApplyRecordResult[] = []
+  const unchanged: ApplyRecordResult[] = []
+  const game = requireGame(pipeline, gameId)
+
+  if (bundle.settings && typeof bundle.settings === 'object') {
+    const settings = ensureGameSettings(game)
+    const before = JSON.parse(JSON.stringify(settings))
+    const rawLife = bundle.settings.playerLife
+    if (rawLife !== undefined) {
+      const parsed = parsePlayerLife(rawLife, 'settings.playerLife', issues)
+      if (parsed) {
+        settings.playerLife = parsed
+        const hadFlag = (pipeline.flags || []).some(
+          (f) => f.gameId === gameId && f.key === HEART_CONTAINERS_FLAG_KEY
+        )
+        const flag = ensureHeartContainersFlag(pipeline, gameId)
+        if (!hadFlag && flag) {
+          creates.push({
+            type: 'flag',
+            action: 'create',
+            id: flag.id,
+            key: flag.key,
+            name: flag.name
+          })
+        }
+      }
+    }
+    const rawModules = bundle.settings.modules
+    if (Array.isArray(rawModules)) {
+      for (let i = 0; i < rawModules.length; i++) {
+        const raw = rawModules[i]
+        if (!raw || typeof raw !== 'object') {
+          issues.push(errorIssue(`settings.modules[${i}]`, 'module must be an object'))
+          continue
+        }
+        const obj = raw as Record<string, unknown>
+        const id = String(obj.id || '').trim()
+        if (!id) {
+          issues.push(errorIssue(`settings.modules[${i}].id`, 'module id is required'))
+          continue
+        }
+        const existing = settings.modules.find((m) => m.id === id)
+        try {
+          const merged = normalizeModule({
+            id,
+            label: String(obj.label ?? existing?.label ?? id),
+            typeIds: (Array.isArray(obj.typeIds) ? (obj.typeIds as string[]) : existing?.typeIds || []),
+            starKinds: Array.isArray(obj.starKinds) ? (obj.starKinds as string[]) : existing?.starKinds,
+            winConditions: Array.isArray(obj.winConditions)
+              ? (obj.winConditions as string[])
+              : existing?.winConditions,
+            attackKinds: existing?.attackKinds,
+            counterKinds: existing?.counterKinds,
+            paramSpecs:
+              obj.paramSpecs !== undefined
+                ? mergeParamSpecs(existing?.paramSpecs, obj.paramSpecs)
+                : existing?.paramSpecs
+          })
+          if (existing) {
+            settings.modules[settings.modules.indexOf(existing)] = merged
+          } else {
+            settings.modules.push(merged)
+          }
+        } catch (err) {
+          issues.push(errorIssue(`settings.modules[${i}]`, err instanceof Error ? err.message : String(err)))
+        }
+      }
+    }
+    const after = settings
+    const rec: ApplyRecordResult = { type: 'gameSettings', action: 'update', id: gameId, name: game.name }
+    if (sameJson(before, after)) {
+      rec.action = 'unchanged'
+      unchanged.push(rec)
+    } else {
+      game.updatedAt = now
+      updates.push(rec)
+    }
+  }
+
+  if (bundle.gameDefinition && typeof bundle.gameDefinition === 'object') {
+    const def = (pipeline.gameDefinitions || []).find((d) => d.gameId === gameId)
+    if (!def) {
+      issues.push(errorIssue('gameDefinition', 'No game definition exists for this game'))
+    } else {
+      try {
+        const before = JSON.parse(JSON.stringify(def))
+        const { next } = applyDefinitionMergePatch(def, bundle.gameDefinition, pipeline)
+        const idx = (pipeline.gameDefinitions || []).findIndex((d) => d.id === def.id)
+        if (idx >= 0) pipeline.gameDefinitions![idx] = next
+        const rec: ApplyRecordResult = { type: 'gameDefinition', action: 'update', id: def.id, name: def.gameId }
+        if (sameJson(before, next)) {
+          rec.action = 'unchanged'
+          unchanged.push(rec)
+        } else {
+          updates.push(rec)
+        }
+      } catch (err) {
+        issues.push(errorIssue('gameDefinition', err instanceof Error ? err.message : String(err)))
+      }
+    }
+  }
+
+  return { creates, updates, unchanged }
+}
+
+function mergeParamSpecs(
+  existing: import('../types/assetPipeline').ModuleParamSpec[] | undefined,
+  incoming: unknown
+): import('../types/assetPipeline').ModuleParamSpec[] | undefined {
+  if (!Array.isArray(incoming)) return existing
+  const byKey = new Map((existing || []).map((s) => [s.key, { ...s }]))
+  for (const item of incoming) {
+    if (!item || typeof item !== 'object') continue
+    const obj = item as Record<string, unknown>
+    const key = String(obj.key || '').trim()
+    if (!key) continue
+    const prev = byKey.get(key)
+    byKey.set(key, {
+      key,
+      type: (obj.type as import('../types/assetPipeline').ModuleParamSpec['type']) || prev?.type || 'number',
+      min: obj.min !== undefined ? Number(obj.min) : prev?.min,
+      max: obj.max !== undefined ? Number(obj.max) : prev?.max,
+      options: (obj.options as string[] | undefined) ?? prev?.options,
+      default: obj.default !== undefined ? (obj.default as number | string | boolean) : prev?.default,
+      required: obj.required !== undefined ? Boolean(obj.required) : prev?.required
+    })
+  }
+  return [...byKey.values()]
+}
+
 export function applyContentBundle(
   pipeline: AssetPipelineProject,
   gameId: string,
@@ -567,6 +717,8 @@ export function applyContentBundle(
   if (!pipeline.characters) pipeline.characters = []
   if (!pipeline.storyCircles) pipeline.storyCircles = []
   if (!pipeline.revealTokens) pipeline.revealTokens = []
+
+  const settingsApply = applyIncomingSettingsAndDefinition(pipeline, gameId, bundle, issues, now)
 
   const characterPlan = planIncoming(
     'character',
@@ -635,9 +787,9 @@ export function applyContentBundle(
 
   const result: ApplyResult = {
     aliasMap: { ...aliasMap },
-    creates: [],
-    updates: [],
-    unchanged: [],
+    creates: [...settingsApply.creates],
+    updates: [...settingsApply.updates],
+    unchanged: [...settingsApply.unchanged],
     issues: [],
     written: false
   }
@@ -825,6 +977,17 @@ export function applyContentBundle(
     }
     const canon = optionalCanon(p.input.canonStatus ?? p.input.canon, existing?.canonStatus, `${path}.canonStatus`, issues)
     if (canon) known.canonStatus = canon
+    if (p.input.grantsHeartContainer !== undefined) {
+      if (p.input.grantsHeartContainer === true || p.input.grantsHeartContainer === 'true') {
+        known.grantsHeartContainer = true
+      } else if (p.input.grantsHeartContainer === false || p.input.grantsHeartContainer === 'false') {
+        known.grantsHeartContainer = false
+      } else {
+        issues.push(errorIssue(`${path}.grantsHeartContainer`, 'grantsHeartContainer must be a boolean'))
+      }
+    } else if (existing?.grantsHeartContainer !== undefined) {
+      known.grantsHeartContainer = existing.grantsHeartContainer
+    }
     const flagRaw = optionalStr(p.input.flagId)
     if (flagRaw) {
       const resolved = resolveIncomingNamed(flagRaw, 'flag', aliasMap, `${path}.flagId`, issues, (value) =>
@@ -1760,6 +1923,7 @@ export function applyContentBundle(
     const rec = pipeline.storyCircles.find((c) => c.id === p.id)!
     issues.push(...validateStoryCircle(pipeline, rec, `storyCircles[${p.index}]`))
   }
+  issues.push(...lintPlayerLife(pipeline, gameId))
 
   result.issues = issues
   result.aliasMap = { ...aliasMap }
@@ -1836,6 +2000,10 @@ export function applyContentBundle(
     revealTokenPlan,
     pipeline.revealTokens.map((t) => ({ ...t, name: t.title }))
   )
+  // settings / definition (and any auto flag they created) are not in the plans above
+  for (const rec of settingsApply.creates) pushResult(result, rec)
+  for (const rec of settingsApply.updates) pushResult(result, rec)
+  for (const rec of settingsApply.unchanged) pushResult(result, rec)
 
   return result
 }
@@ -1848,45 +2016,37 @@ export function classifyApplyActions(
   after: AssetPipelineProject,
   result: ApplyResult
 ): ApplyResult {
-  const lookup = {
-    world: before.worlds || [],
-    stage: before.stages || [],
-    encounter: before.encounters || [],
-    region: before.regions || [],
-    enemy: before.enemies || [],
-    attackTable: before.attackTables || [],
-    difficultyProfile: before.difficultyProfiles || [],
-    flag: before.flags || [],
-    trigger: before.triggers || [],
-    npc: before.npcs || [],
-    dialogue: before.dialogues || [],
-    character: before.characters || [],
-    storyCircle: before.storyCircles || [],
-    revealToken: before.revealTokens || []
-  }
-  const afterLookup = {
-    world: after.worlds || [],
-    stage: after.stages || [],
-    encounter: after.encounters || [],
-    region: after.regions || [],
-    enemy: after.enemies || [],
-    attackTable: after.attackTables || [],
-    difficultyProfile: after.difficultyProfiles || [],
-    flag: after.flags || [],
-    trigger: after.triggers || [],
-    npc: after.npcs || [],
-    dialogue: after.dialogues || [],
-    character: after.characters || [],
-    storyCircle: after.storyCircles || [],
-    revealToken: after.revealTokens || []
+  const collection = (
+    pipeline: AssetPipelineProject,
+    type: ApplyRecordResult['type']
+  ): { id: string }[] => {
+    if (type === 'gameSettings') return pipeline.games || []
+    if (type === 'gameDefinition') return pipeline.gameDefinitions || []
+    const lookup = {
+      world: pipeline.worlds || [],
+      stage: pipeline.stages || [],
+      encounter: pipeline.encounters || [],
+      region: pipeline.regions || [],
+      enemy: pipeline.enemies || [],
+      attackTable: pipeline.attackTables || [],
+      difficultyProfile: pipeline.difficultyProfiles || [],
+      flag: pipeline.flags || [],
+      trigger: pipeline.triggers || [],
+      npc: pipeline.npcs || [],
+      dialogue: pipeline.dialogues || [],
+      character: pipeline.characters || [],
+      storyCircle: pipeline.storyCircles || [],
+      revealToken: pipeline.revealTokens || []
+    }
+    return lookup[type] || []
   }
   const all = [...result.creates, ...result.updates, ...result.unchanged]
   result.creates = []
   result.updates = []
   result.unchanged = []
   for (const rec of all) {
-    const prev = lookup[rec.type].find((r) => r.id === rec.id)
-    const next = afterLookup[rec.type].find((r) => r.id === rec.id)
+    const prev = collection(before, rec.type).find((r) => r.id === rec.id)
+    const next = collection(after, rec.type).find((r) => r.id === rec.id)
     const action = actionOf(prev, next)
     if (action === 'unchanged' && next && prev) {
       next.createdAt = prev.createdAt

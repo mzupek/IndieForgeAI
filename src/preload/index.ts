@@ -360,7 +360,11 @@ const api: IndieForgeAPI = {
     addParamSpec: (projectId, gameId, moduleId, input) =>
       ipcRenderer.invoke(IPC_CHANNELS.GAME_SETTINGS_ADD_PARAM_SPEC, projectId, gameId, moduleId, input),
     removeParamSpec: (projectId, gameId, moduleId, key) =>
-      ipcRenderer.invoke(IPC_CHANNELS.GAME_SETTINGS_REMOVE_PARAM_SPEC, projectId, gameId, moduleId, key)
+      ipcRenderer.invoke(IPC_CHANNELS.GAME_SETTINGS_REMOVE_PARAM_SPEC, projectId, gameId, moduleId, key),
+    setPlayerLife: (projectId, gameId, patch) =>
+      ipcRenderer.invoke(IPC_CHANNELS.GAME_SETTINGS_SET_PLAYER_LIFE, projectId, gameId, patch),
+    clearPlayerLife: (projectId, gameId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.GAME_SETTINGS_CLEAR_PLAYER_LIFE, projectId, gameId)
   },
   worldContent: {
     createWorld: (projectId, gameId, input) =>

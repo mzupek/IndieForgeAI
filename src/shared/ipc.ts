@@ -169,6 +169,8 @@ export const IPC_CHANNELS = {
   GAME_SETTINGS_REMOVE_COUNTER_KIND: 'gameSettings:removeCounterKind',
   GAME_SETTINGS_ADD_PARAM_SPEC: 'gameSettings:addParamSpec',
   GAME_SETTINGS_REMOVE_PARAM_SPEC: 'gameSettings:removeParamSpec',
+  GAME_SETTINGS_SET_PLAYER_LIFE: 'gameSettings:setPlayerLife',
+  GAME_SETTINGS_CLEAR_PLAYER_LIFE: 'gameSettings:clearPlayerLife',
   CHARACTER_POSE_SLOT_ADD: 'characterPoseSlot:add',
   CHARACTER_POSE_SLOT_REMOVE: 'characterPoseSlot:remove',
   CHARACTER_CORE_POSES_REQUIRED: 'characterPoseSlot:coreRequired',

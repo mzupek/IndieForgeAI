@@ -190,7 +190,9 @@ import {
   removeModuleAttackKind,
   removeModuleCounterKind,
   removeModuleParamSpec,
+  clearPlayerLife,
   setCharacterCorePosesRequired,
+  setPlayerLife,
   updateEncounterModule
 } from '../../core/storage/gameSettingsService'
 import {
@@ -1690,6 +1692,20 @@ export function registerIpcHandlers(): void {
     IPC_CHANNELS.GAME_SETTINGS_REMOVE_PARAM_SPEC,
     async (_e, projectId: string, gameId: string, moduleId: string, key: string) => {
       await removeModuleParamSpec(gameId, moduleId, key)
+      return await loadProject(projectId)
+    }
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.GAME_SETTINGS_SET_PLAYER_LIFE,
+    async (_e, projectId: string, gameId: string, patch: Record<string, unknown>) => {
+      await setPlayerLife(gameId, patch)
+      return await loadProject(projectId)
+    }
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.GAME_SETTINGS_CLEAR_PLAYER_LIFE,
+    async (_e, projectId: string, gameId: string) => {
+      await clearPlayerLife(gameId)
       return await loadProject(projectId)
     }
   )

@@ -385,6 +385,9 @@ export async function generateManifest(
     }
   })
   
+  // TODO(Step 7 export v3): include Game.settings.playerLife (and related
+  // refillLife / addHeartContainer runtime rules) in the export manifest.
+  // Manifest v2 stays unchanged in this release.
   return {
     schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),

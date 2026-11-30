@@ -44,6 +44,13 @@ import {
   normalizeModule
 } from '@shared/gameSettings/encounterSettings'
 import { assertCanRemoveParamSpec, normalizeParamSpec } from '@shared/gameSettings/paramSpecs'
+import {
+  defaultPlayerLife,
+  ensureHeartContainersFlag,
+  normalizePlayerLife,
+  validatePlayerLife
+} from '@shared/gameSettings/playerLife'
+import type { PlayerLifeSettings } from '@shared/types/assetPipeline'
 import { formatInUseError } from '@shared/worldContent/issues'
 import type {
   GameEncounterModule,
@@ -772,4 +779,62 @@ export async function updateGameSettingsFromFile(
   touch(game)
   await updateAssetPipeline(pipeline, options?.dataDirOverride)
   return settings
+}
+
+
+export async function getPlayerLife(
+  gameId: string,
+  options?: SlotCategoryWriteOptions
+): Promise<PlayerLifeSettings | undefined> {
+  const pipeline = await getAssetPipeline(options?.dataDirOverride)
+  const game = requireGame(pipeline, gameId)
+  return normalizePlayerLife(game.settings?.playerLife)
+}
+
+export async function setPlayerLife(
+  gameId: string,
+  patch: Partial<PlayerLifeSettings> & Record<string, unknown>,
+  options?: SlotCategoryWriteOptions
+): Promise<PlayerLifeSettings> {
+  const pipeline = await getAssetPipeline(options?.dataDirOverride)
+  const game = requireGame(pipeline, gameId)
+  const settings = ensureSettings(game)
+  const base = normalizePlayerLife(settings.playerLife) ?? defaultPlayerLife()
+  const merged: PlayerLifeSettings = {
+    pointsPerHeart: patch.pointsPerHeart ?? base.pointsPerHeart,
+    startingHearts: patch.startingHearts ?? base.startingHearts,
+    heartsDisplay: patch.heartsDisplay ?? base.heartsDisplay,
+    refillOnEncounterStart:
+      patch.refillOnEncounterStart ?? base.refillOnEncounterStart
+  }
+  if (patch.maxHearts !== undefined && patch.maxHearts !== null) {
+    merged.maxHearts = patch.maxHearts as number
+  } else if (base.maxHearts !== undefined && !('maxHearts' in patch && patch.maxHearts == null)) {
+    merged.maxHearts = base.maxHearts
+  }
+  const issues = validatePlayerLife(merged)
+  const err = issues.find((i) => i.level === 'error')
+  if (err) throw new Error(err.message)
+  settings.playerLife = merged
+  ensureHeartContainersFlag(pipeline, gameId)
+  if (options?.dryRun) return merged
+  touch(game)
+  await updateAssetPipeline(pipeline, options?.dataDirOverride)
+  return merged
+}
+
+export async function clearPlayerLife(
+  gameId: string,
+  options?: SlotCategoryWriteOptions
+): Promise<{ cleared: boolean; previous?: PlayerLifeSettings }> {
+  const pipeline = await getAssetPipeline(options?.dataDirOverride)
+  const game = requireGame(pipeline, gameId)
+  const settings = game.settings
+  const previous = normalizePlayerLife(settings?.playerLife)
+  if (!settings?.playerLife) return { cleared: false, previous }
+  if (options?.dryRun) return { cleared: true, previous }
+  delete settings.playerLife
+  touch(game)
+  await updateAssetPipeline(pipeline, options?.dataDirOverride)
+  return { cleared: true, previous }
 }

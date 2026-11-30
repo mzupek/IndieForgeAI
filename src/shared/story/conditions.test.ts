@@ -291,6 +291,26 @@ function testFlagUsageWarnings() {
   console.log('✓ flag read-never-set / set-never-read warnings')
 }
 
+
+function testLifeEffects() {
+  const p = pipeline()
+  const issues: import('../worldContent/issues').ContentIssue[] = []
+  const effects = parseEffects(
+    [{ refillLife: true }, { addHeartContainer: { count: 1 } }],
+    'effects',
+    issues
+  )
+  assert.equal(issues.length, 0)
+  assert.equal(effects.length, 2)
+  const win = validateEffects(p, 'game-a', effects, 'onWin', { location: 'onEncounterWin' })
+  assert.equal(win.filter((i) => i.level === 'error').length, 0)
+  const lose = validateEffects(p, 'game-a', [{ refillLife: true }], 'onLose', { location: 'onEncounterLose' })
+  assert.ok(lose.some((i) => i.level === 'error' && /not allowed/.test(i.message)))
+  const bad = parseEffects([{ addHeartContainer: { count: 0 } }], 'e', [])
+  assert.equal(bad.length, 0)
+  console.log('✓ refillLife / addHeartContainer parse + lose refusal')
+}
+
 function main() {
   testParseAndSummarize()
   testValidate()
@@ -299,6 +319,7 @@ function main() {
   testSimulate()
   testTriggerSourceWarning()
   testFlagUsageWarnings()
+  testLifeEffects()
   console.log('\n✓ story condition tests passed')
 }
 

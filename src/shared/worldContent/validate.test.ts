@@ -554,4 +554,20 @@ function region(over: Partial<Region> = {}): Region {
   assert.equal(region.exits[0].toWorldMap, true)
 }
 
+
+function testSelfRestartAndRefillOnLose() {
+  const p = pipeline()
+  const enc = encounter({ id: 'e-restart', name: 'Retry fight' })
+  p.encounters = [enc]
+  enc.onLose = [{ startEncounter: { encounterId: enc.id } }]
+  const ok = validateEncounter(p, enc, 'encounter')
+  assert.equal(ok.filter((i) => i.level === 'error').length, 0, ok.map((i) => i.message).join('\n'))
+
+  enc.onLose = [{ refillLife: true }]
+  const refill = validateEncounter(p, enc, 'encounter')
+  assert.ok(refill.some((i) => i.level === 'error' && /refillLife/.test(i.message)))
+  console.log('✓ onLose self-restart allowed; refillLife on onLose is an error')
+}
+
+testSelfRestartAndRefillOnLose()
 console.log('\n✓ worldContent validate tests passed')

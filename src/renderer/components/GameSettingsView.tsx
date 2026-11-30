@@ -3,7 +3,7 @@
  * Refreshes the project store after every create/update/remove.
  */
 
-import { useState } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { useOutletContext } from 'react-router-dom'
 import { useProjectStore } from '../state/indieForgeStore'
 import { CORE_POSE_SLOTS } from '@shared/gameSettings/poseSlots'
@@ -14,6 +14,13 @@ import {
   normalizeCounterKind
 } from '@shared/gameSettings/encounterSettings'
 import { formatParamSpec, MODULE_PARAM_TYPES, normalizeParamSpec } from '@shared/gameSettings/paramSpecs'
+import {
+  defaultPlayerLife,
+  heartRowPreview,
+  normalizePlayerLife,
+  type HeartFill
+} from '@shared/gameSettings/playerLife'
+import type { HeartsDisplay, PlayerLifeSettings } from '@shared/types/assetPipeline'
 import { attemptSync, plainErrorMessage } from '@shared/studio/formErrors'
 import type { GameAssetCategoryDef, GameEncounterModule, GamePoseSlotDef } from '@shared/types/assetPipeline'
 
@@ -74,7 +81,7 @@ export function GameSettingsView() {
         <div>
           <h2>Game Settings</h2>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-            {game.name} • pose slots, asset categories, encounter types, modules
+            {game.name} • player life, pose slots, asset categories, encounter types, modules
           </p>
         </div>
       </div>
@@ -93,6 +100,14 @@ export function GameSettingsView() {
           {error}
         </div>
       )}
+
+      <PlayerLifePanel
+        projectId={projectId}
+        gameId={gameId}
+        life={game.settings?.playerLife}
+        busy={busy}
+        refreshAfter={refreshAfter}
+      />
 
       <div className="panel-section" style={{ marginBottom: '2rem' }}>
         <h3>Pose slots</h3>
@@ -950,6 +965,183 @@ function ModuleParamSpecs({
       {error && (
         <p style={{ color: 'var(--error)', fontSize: '0.8rem', margin: 0, whiteSpace: 'pre-wrap' }}>{error}</p>
       )}
+    </div>
+  )
+}
+
+
+function heartGlyph(kind: HeartFill): { label: string; style: CSSProperties } {
+  if (kind === 'full') {
+    return { label: '♥', style: { color: 'var(--error, #c0392b)' } }
+  }
+  if (kind === 'half') {
+    return { label: '♥', style: { color: 'var(--error, #c0392b)', opacity: 0.55, clipPath: 'inset(0 50% 0 0)' } }
+  }
+  return { label: '♡', style: { color: 'var(--muted)' } }
+}
+
+export function HeartRow({
+  fills,
+  label
+}: {
+  fills: HeartFill[]
+  label?: string
+}) {
+  return (
+    <div
+      aria-label={label || `${fills.filter((f) => f !== 'empty').length} hearts`}
+      style={{ display: 'flex', gap: '0.15rem', fontSize: '1.35rem', lineHeight: 1, alignItems: 'center' }}
+    >
+      {fills.map((kind, i) => {
+        const g = heartGlyph(kind)
+        return (
+          <span key={`${kind}-${i}`} title={kind} style={g.style}>
+            {g.label}
+          </span>
+        )
+      })}
+    </div>
+  )
+}
+
+function PlayerLifePanel({
+  projectId,
+  gameId,
+  life,
+  busy,
+  refreshAfter
+}: {
+  projectId: string
+  gameId: string
+  life: PlayerLifeSettings | undefined
+  busy: boolean
+  refreshAfter: (mutator: () => Promise<unknown>) => Promise<unknown>
+}) {
+  const current = normalizePlayerLife(life)
+  const defaults = defaultPlayerLife()
+  const [pointsPerHeart, setPointsPerHeart] = useState(String(current?.pointsPerHeart ?? defaults.pointsPerHeart))
+  const [startingHearts, setStartingHearts] = useState(String(current?.startingHearts ?? defaults.startingHearts))
+  const [maxHearts, setMaxHearts] = useState(current?.maxHearts != null ? String(current.maxHearts) : '')
+  const [heartsDisplay, setHeartsDisplay] = useState<HeartsDisplay>(current?.heartsDisplay ?? defaults.heartsDisplay)
+  const [refillOnEncounterStart, setRefillOnEncounterStart] = useState(
+    current?.refillOnEncounterStart ?? defaults.refillOnEncounterStart
+  )
+
+  useEffect(() => {
+    const next = normalizePlayerLife(life)
+    const fallback = defaultPlayerLife()
+    setPointsPerHeart(String(next?.pointsPerHeart ?? fallback.pointsPerHeart))
+    setStartingHearts(String(next?.startingHearts ?? fallback.startingHearts))
+    setMaxHearts(next?.maxHearts != null ? String(next.maxHearts) : '')
+    setHeartsDisplay(next?.heartsDisplay ?? fallback.heartsDisplay)
+    setRefillOnEncounterStart(next?.refillOnEncounterStart ?? fallback.refillOnEncounterStart)
+  }, [life])
+
+  const start = Math.max(1, Math.floor(Number(startingHearts) || defaults.startingHearts))
+  const cap = maxHearts.trim() === '' ? undefined : Math.max(start, Math.floor(Number(maxHearts) || start))
+  const preview = heartRowPreview(start, heartsDisplay, cap ?? start)
+
+  return (
+    <div className="panel-section" style={{ marginBottom: '2rem' }}>
+      <h3>Player Life</h3>
+      <p style={{ color: 'var(--muted)', fontSize: '0.85rem' }}>
+        Hearts and points used by encounters. Max life is derived from starting hearts plus earned
+        containers, not stored as a max-points field. Losing at 0 life is a global runtime rule.
+        Still poses only: no currency, XP, loot, prices, energy timers, or pay-to-refill.
+      </p>
+      <div style={{ margin: '0.75rem 0' }}>
+        <HeartRow fills={preview} label={`${start} starting hearts`} />
+        <div style={{ fontSize: '0.8rem', color: 'var(--muted)', marginTop: '0.25rem' }}>
+          Preview: {start} starting heart{start === 1 ? '' : 's'}
+          {cap != null ? ` (empty slots show the max of ${cap})` : ''}
+        </div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(10rem, 1fr))', gap: '0.75rem', maxWidth: '40rem' }}>
+        <label>
+          Points per heart
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={pointsPerHeart}
+            disabled={busy}
+            onChange={(e) => setPointsPerHeart(e.target.value)}
+          />
+        </label>
+        <label>
+          Starting hearts
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={startingHearts}
+            disabled={busy}
+            onChange={(e) => setStartingHearts(e.target.value)}
+          />
+        </label>
+        <label>
+          Max hearts (optional)
+          <input
+            type="number"
+            min={1}
+            step={1}
+            value={maxHearts}
+            disabled={busy}
+            placeholder="no cap"
+            onChange={(e) => setMaxHearts(e.target.value)}
+          />
+        </label>
+        <label>
+          Display
+          <select
+            value={heartsDisplay}
+            disabled={busy}
+            onChange={(e) => setHeartsDisplay(e.target.value as HeartsDisplay)}
+          >
+            <option value="half">half</option>
+            <option value="whole">whole</option>
+          </select>
+        </label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <input
+            type="checkbox"
+            checked={refillOnEncounterStart}
+            disabled={busy}
+            onChange={(e) => setRefillOnEncounterStart(e.target.checked)}
+          />
+          Refill on encounter start
+        </label>
+      </div>
+      <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem' }}>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const patch: Partial<PlayerLifeSettings> = {
+              pointsPerHeart: Math.max(1, Math.floor(Number(pointsPerHeart) || defaults.pointsPerHeart)),
+              startingHearts: start,
+              heartsDisplay,
+              refillOnEncounterStart
+            }
+            if (cap != null) patch.maxHearts = cap
+            void refreshAfter(() => window.indieForge.gameSettings.setPlayerLife(projectId, gameId, patch))
+          }}
+        >
+          {current ? 'Save life settings' : 'Enable player life'}
+        </button>
+        {current && (
+          <button
+            type="button"
+            className="ghost"
+            disabled={busy}
+            onClick={() => {
+              void refreshAfter(() => window.indieForge.gameSettings.clearPlayerLife(projectId, gameId))
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
     </div>
   )
 }

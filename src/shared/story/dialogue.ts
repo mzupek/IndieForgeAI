@@ -25,6 +25,7 @@ import {
   validateCondition,
   validateEffects
 } from './conditions'
+import { capHeartContainers, ensureHeartContainersFlag, normalizePlayerLife } from '../gameSettings/playerLife'
 import { effectivePoseSlots } from '../gameSettings/poseSlots'
 import { parseFlagAssignments } from './simulate'
 import { applyGrantRevealToken } from './revealTokens'
@@ -342,6 +343,16 @@ function applyEffectFlags(
     } else if ('clearFlag' in effect) {
       const cur = flags.get(effect.clearFlag.flagId)
       flags.set(effect.clearFlag.flagId, typeof cur === 'number' ? 0 : false)
+    } else if ('addHeartContainer' in effect) {
+      const flag = ensureHeartContainersFlag(pipeline, gameId)
+      const cur = flags.get(flag.id)
+      const n = typeof cur === 'number' ? cur : 0
+      const game = (pipeline.games || []).find((g) => g.id === gameId)
+      const life = normalizePlayerLife(game?.settings?.playerLife)
+      const next = life
+        ? capHeartContainers(life, n + effect.addHeartContainer.count)
+        : n + effect.addHeartContainer.count
+      flags.set(flag.id, next)
     }
   }
   for (const token of applyGrantRevealToken(pipeline, gameId, effects, flags)) {

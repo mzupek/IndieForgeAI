@@ -6,9 +6,22 @@ import { useState } from 'react'
 import { fieldErrorsFromIssues, formErrorFromIssues, plainErrorMessage } from '@shared/studio/formErrors'
 import { validateDifficultyProfile } from '@shared/difficulty/validate'
 import type { AssetPipelineProject, DifficultyProfile } from '@shared/types/assetPipeline'
+import { computeDisplayHearts, normalizePlayerLife } from '@shared/gameSettings/playerLife'
 import type { IndieForgeProject } from '@shared/types/project'
 
 type FormMode = 'idle' | 'new' | 'edit'
+
+function heartsForProfile(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  multiplier: number
+): string | null {
+  const game = (pipeline.games || []).find((g) => g.id === gameId)
+  const life = normalizePlayerLife(game?.settings?.playerLife)
+  if (!life) return null
+  const hearts = computeDisplayHearts(life, 0, multiplier)
+  return `${hearts} heart${hearts === 1 ? '' : 's'}`
+}
 
 function createdProfile(
   updated: unknown,
@@ -174,6 +187,11 @@ export function DifficultyPanel({
                 <span>
                   {p.name}
                   {p.key ? <code style={{ marginLeft: '0.5rem' }}>@{p.key}</code> : null}
+                  {heartsForProfile(pipeline, gameId, p.heroHpMultiplier) ? (
+                    <span style={{ marginLeft: '0.5rem', color: 'var(--muted)', fontSize: '0.85rem' }}>
+                      {heartsForProfile(pipeline, gameId, p.heroHpMultiplier)}
+                    </span>
+                  ) : null}
                 </span>
                 <button
                   type="button"
@@ -281,6 +299,15 @@ export function DifficultyPanel({
             />
           </label>
           {fieldNote('heroHpMultiplier')}
+          {heartsForProfile(pipeline, gameId, Number(heroHpMultiplier)) ? (
+            <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+              Resulting life: {heartsForProfile(pipeline, gameId, Number(heroHpMultiplier))}
+            </div>
+          ) : (
+            <div style={{ fontSize: '0.85rem', color: 'var(--muted)' }}>
+              Enable Player Life in Game Settings to preview hearts for this multiplier.
+            </div>
+          )}
           <label>
             Playback speed
             <input

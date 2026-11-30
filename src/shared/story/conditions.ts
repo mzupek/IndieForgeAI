@@ -48,8 +48,26 @@ const EFFECT_KEYS = [
   'playScene',
   'moveToRegion',
   'returnToWorldMap',
-  'grantRevealToken'
+  'grantRevealToken',
+  'refillLife',
+  'addHeartContainer'
 ] as const
+
+export type EffectLocationKind =
+  | (typeof TRIGGER_KINDS)[number]
+  | 'encounterOnWin'
+  | 'encounterOnLose'
+  | 'dialogue'
+
+export interface EffectValidationContext {
+  /** Where these effects will run. Used to refuse refillLife on lose. */
+  location?: EffectLocationKind
+}
+
+export function refillLifeAllowed(location?: EffectLocationKind): boolean {
+  if (!location) return true
+  return location !== 'onEncounterLose' && location !== 'encounterOnLose'
+}
 
 export interface EvalContext {
   flags: Map<string, boolean | number>
@@ -275,6 +293,22 @@ export function parseEffect(raw: unknown, path: string, issues: ContentIssue[]):
     }
     return { grantRevealToken: { tokenId } }
   }
+  if (kind === 'refillLife') {
+    if (obj.refillLife !== true && obj.refillLife !== 'true') {
+      issues.push(errorIssue(`${path}.refillLife`, 'refillLife must be true'))
+      return undefined
+    }
+    return { refillLife: true }
+  }
+  if (kind === 'addHeartContainer') {
+    const inner = asRecord(obj.addHeartContainer)
+    const count = typeof inner?.count === 'number' ? inner.count : Number(inner?.count)
+    if (!inner || !Number.isFinite(count) || !Number.isInteger(count) || count <= 0) {
+      issues.push(errorIssue(`${path}.addHeartContainer`, 'addHeartContainer must be { count } with an integer count > 0'))
+      return undefined
+    }
+    return { addHeartContainer: { count } }
+  }
   const inner = asRecord(obj.moveToRegion)
   const regionId = String(inner?.regionId ?? '').trim()
   if (!regionId) {
@@ -349,11 +383,12 @@ export function validateEffects(
   pipeline: AssetPipelineProject,
   gameId: string,
   effects: Effect[] | undefined,
-  path: string
+  path: string,
+  ctx?: EffectValidationContext
 ): ContentIssue[] {
   const issues: ContentIssue[] = []
   for (let i = 0; i < (effects || []).length; i++) {
-    issues.push(...validateEffect(pipeline, gameId, effects![i]!, `${path}[${i}]`))
+    issues.push(...validateEffect(pipeline, gameId, effects![i]!, `${path}[${i}]`, ctx))
   }
   return issues
 }
@@ -362,7 +397,8 @@ function validateEffect(
   pipeline: AssetPipelineProject,
   gameId: string,
   effect: Effect,
-  path: string
+  path: string,
+  ctx?: EffectValidationContext
 ): ContentIssue[] {
   const issues: ContentIssue[] = []
   if ('setFlag' in effect) {
@@ -465,6 +501,27 @@ function validateEffect(
     }
     return issues
   }
+  if ('refillLife' in effect) {
+    if (effect.refillLife !== true) {
+      issues.push(errorIssue(`${path}.refillLife`, 'refillLife must be true'))
+    }
+    if (!refillLifeAllowed(ctx?.location)) {
+      issues.push(
+        errorIssue(
+          `${path}.refillLife`,
+          'refillLife is not allowed on onEncounterLose triggers or Encounter.onLose (no mid-fight refills)'
+        )
+      )
+    }
+    return issues
+  }
+  if ('addHeartContainer' in effect) {
+    const count = effect.addHeartContainer.count
+    if (!Number.isInteger(count) || count <= 0) {
+      issues.push(errorIssue(`${path}.addHeartContainer.count`, 'count must be an integer > 0'))
+    }
+    return issues
+  }
   return issues
 }
 
@@ -531,6 +588,11 @@ export function summarizeEffect(pipeline: AssetPipelineProject, gameId: string, 
     const token = (pipeline.revealTokens || []).find((t) => t.id === effect.grantRevealToken.tokenId)
     const label = pipeline.games.find((g) => g.id === gameId)?.settings?.revealTokenLabel || 'Reveal token'
     return `grant ${label.toLowerCase()} ${token?.title || effect.grantRevealToken.tokenId}`
+  }
+  if ('refillLife' in effect) return 'refill life'
+  if ('addHeartContainer' in effect) {
+    const n = effect.addHeartContainer.count
+    return `add ${n} heart container${n === 1 ? '' : 's'}`
   }
   return 'return to world map'
 }
@@ -635,6 +697,10 @@ export function collectEffectFlagWrites(
         (t) => t.id === raw || t.key === raw.replace(/^@/, '') || t.title === raw
       )
       if (token?.flagId) into.add(token.flagId)
+    } else if ('addHeartContainer' in effect && pipeline) {
+      for (const flag of pipeline.flags || []) {
+        if (flag.key === 'life_heart_containers') into.add(flag.id)
+      }
     }
   }
 }

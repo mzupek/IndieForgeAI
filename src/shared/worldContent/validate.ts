@@ -673,10 +673,15 @@ export function validateEncounter(
   issues.push(...validateEncounterLinks(pipeline, encounter, path))
   issues.push(...validateEncounterParamSpecs(pipeline, encounter, path))
   if (encounter.onWin?.length) {
-    issues.push(...validateEffects(pipeline, encounter.gameId, encounter.onWin, `${path}.onWin`))
+    issues.push(
+      ...validateEffects(pipeline, encounter.gameId, encounter.onWin, `${path}.onWin`, { location: 'encounterOnWin' })
+    )
   }
   if (encounter.onLose?.length) {
-    issues.push(...validateEffects(pipeline, encounter.gameId, encounter.onLose, `${path}.onLose`))
+    // Self-restart is allowed: onLose may startEncounter this same encounter.
+    issues.push(
+      ...validateEffects(pipeline, encounter.gameId, encounter.onLose, `${path}.onLose`, { location: 'encounterOnLose' })
+    )
   }
   if (encounter.recommendedLevel !== undefined) {
     const n = assertFiniteNumber(encounter.recommendedLevel, `${path}.recommendedLevel`, issues)
