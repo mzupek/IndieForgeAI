@@ -467,17 +467,6 @@ export function lintCommBoardEncounter(
         )
       }
     }
-    if (isHoverTestModule(encounter.moduleId)) {
-      const lanes = paramNumber(params, 'lanes')
-      if (lanes !== undefined && setIds.length > 0 && lanes === setIds.length) {
-        issues.push(
-          errorIssue(
-            `${path}.params.lanes`,
-            'hover_test.lanes is the ride lane count, not the hover run count; use lockInSetIds for runs'
-          )
-        )
-      }
-    }
   }
 
   const forbiddenKeys = ['lockInSetIds', 'lockInEncounterId']

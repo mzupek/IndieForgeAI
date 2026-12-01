@@ -279,6 +279,21 @@ function testHoverChainAndDualGrant(): void {
   assert.equal(stamped.missFeedback, 'static')
   assert.equal(stamped.missSpendsLife, true)
   assert.equal(stamped.retryAttempts, undefined)
+
+  pipeline.gameDefinitions[0]!.tuningProfiles.push({
+    id: 'tune-hover',
+    name: 'Hover lanes',
+    params: { lanes: 2 }
+  })
+  pipeline.encounters[1] = { ...hover, tuningProfileId: 'tune-hover' }
+  const lanesIssues = lintCommBoardAndChains(pipeline, 'game-a')
+  assert.equal(
+    lanesIssues.filter((i) => i.level === 'error').length,
+    0,
+    lanesIssues.filter((i) => i.level === 'error').map((i) => i.message).join('; ')
+  )
+  pipeline.encounters[1] = hover
+
   console.log('✓ hover chain, implicit grant, dual-grant lint, export stamp')
 }
 
