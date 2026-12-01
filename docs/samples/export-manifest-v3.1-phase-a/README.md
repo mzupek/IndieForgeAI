@@ -6,4 +6,4 @@ Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live 
 
 The pack game is a generic "Shard Catalog Sample". It is not a live title export.
 
-Shard `collectedFlagId` and `lockedFlagId` are flag keys (`shard_<key>`, `locked_shard_<key>`) that point at the mirror records in `flags[]`.
+Shard `collectedFlagId` and `lockedFlagId` are the `flags[].id` values of the auto mirror records whose keys are `shard_<key>` and `locked_shard_<key>`. Same id form as every other flag ref.

@@ -528,8 +528,9 @@ export function applyGrantShard(
 }
 
 /**
- * Export a flag ref as the flag's key (shard_<key> / locked_shard_<key>).
- * Studio storage keeps the flag uuid; Unity joins flags by key.
+ * Export a flag ref as the flag record's id, matching flags[].id in the
+ * manifest — the same form every other flag ref uses. Studio may store a
+ * uuid or a key; Unity resolves refs by the exported flag id, not the key.
  */
 export function exportFlagRef(
   pipeline: AssetPipelineProject,
@@ -539,7 +540,7 @@ export function exportFlagRef(
   const raw = String(flagId || '').trim()
   if (!raw) return ''
   const flag = findRecord(pipeline.flags || [], raw, gameId)
-  return flag?.key || raw
+  return flag?.id || raw
 }
 
 export function exportShardRecord(pipeline: AssetPipelineProject, shard: GameShard): GameShard {

@@ -277,10 +277,12 @@ function testExportFlagRefs(): void {
   const pipeline = base()
   const shard = addShard(pipeline, { id: 'sh-a', key: 'alpha', name: 'Alpha', color: '#ABC', padIndex: 1 })
   const exported = exportShardRecord(pipeline, shard)
-  assert.equal(exported.collectedFlagId, 'shard_alpha')
-  assert.equal(exported.lockedFlagId, 'locked_shard_alpha')
-  assert.notEqual(exported.collectedFlagId, shard.collectedFlagId)
-  assert.equal(pipeline.flags.find((f) => f.id === shard.collectedFlagId)?.key, 'shard_alpha')
+  assert.equal(exported.collectedFlagId, shard.collectedFlagId)
+  assert.equal(exported.lockedFlagId, shard.lockedFlagId)
+  const collected = pipeline.flags.find((f) => f.id === exported.collectedFlagId)
+  const locked = pipeline.flags.find((f) => f.id === exported.lockedFlagId)
+  assert.equal(collected?.key, 'shard_alpha')
+  assert.equal(locked?.key, 'locked_shard_alpha')
 }
 
 function main(): void {

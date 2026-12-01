@@ -175,12 +175,16 @@ async function main() {
     assert.deepEqual(exportedSet!.sequence, [1, 2, 1, 2])
     assert.equal('setId' in ((collections.shards as object[])[0] || {}), false)
     const exportedShards = collections.shards as { key?: string; collectedFlagId?: string; lockedFlagId?: string }[]
+    const exportedFlags = (collections.flags || []) as { id: string; key: string }[]
+    const flagId = (key: string) => exportedFlags.find((f) => f.key === key)?.id
     const alpha = exportedShards.find((s) => s.key === 'alpha')
     const beta = exportedShards.find((s) => s.key === 'beta')
-    assert.equal(alpha?.collectedFlagId, 'shard_alpha')
-    assert.equal(alpha?.lockedFlagId, 'locked_shard_alpha')
-    assert.equal(beta?.collectedFlagId, 'shard_beta')
-    assert.equal(beta?.lockedFlagId, 'locked_shard_beta')
+    assert.equal(alpha?.collectedFlagId, flagId('shard_alpha'))
+    assert.equal(alpha?.lockedFlagId, flagId('locked_shard_alpha'))
+    assert.equal(beta?.collectedFlagId, flagId('shard_beta'))
+    assert.equal(beta?.lockedFlagId, flagId('locked_shard_beta'))
+    assert.ok(exportedFlags.some((f) => f.id === alpha?.collectedFlagId))
+    assert.ok(exportedFlags.some((f) => f.id === alpha?.lockedFlagId))
 
     const studio = JSON.parse(await readFile(join(dir, 'studio.json'), 'utf-8'))
     assert.equal(studio.assetPipeline.shards.length, 2)

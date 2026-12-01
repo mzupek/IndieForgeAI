@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "exportedAt": "2026-12-01T02:46:38.502Z",
+  "exportedAt": "2026-12-01T04:19:29.166Z",
   "game": {
     "id": "9e9bdf8e-a373-40ff-ad89-90921b0d3d09",
     "name": "Comm Board Sample",
@@ -12,11 +12,11 @@
   "clips": [],
   "presets": [],
   "schemaMinor": 0,
-  "forgeVersion": "3dc3272831dfcdabaa8b8a6d450123673b1a93bd",
+  "forgeVersion": "6a9bdd3868c35b0083c34f92faf665ddb16b510a",
   "contentHash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "validation": {
     "ok": true,
-    "at": "2026-12-01T02:46:38.517Z",
+    "at": "2026-12-01T04:19:29.173Z",
     "errors": [],
     "warnings": [
       "symbolAssetId is omitted; art may land later",
@@ -217,6 +217,7 @@
           }
         ]
       },
+      "continueReset": "worldStart",
       "missSpendsLife": true,
       "missDamage": 10,
       "missFeedback": "static"
@@ -238,7 +239,8 @@
       "lockInSetIds": [
         "47575b12-877f-41ef-a4ab-28c65086b180",
         "8f84a892-e9e8-4d8b-8eac-8676fad854d9"
-      ]
+      ],
+      "continueReset": "worldStart"
     }
   ],
   "flags": [
@@ -367,8 +369,8 @@
       "name": "Alpha",
       "color": "#2EC4B6",
       "padIndex": 1,
-      "collectedFlagId": "shard_alpha",
-      "lockedFlagId": "locked_shard_alpha",
+      "collectedFlagId": "51376483-c747-4717-9550-ad32519422c9",
+      "lockedFlagId": "36ac568b-118d-4cc5-96ea-4f74d8543596",
       "schemaVersion": 2,
       "createdAt": "2026-12-01T02:46:38.071Z",
       "updatedAt": "2026-12-01T02:46:38.072Z",
@@ -380,8 +382,8 @@
       "name": "Beta",
       "color": "#FF6B6B",
       "padIndex": 2,
-      "collectedFlagId": "shard_beta",
-      "lockedFlagId": "locked_shard_beta",
+      "collectedFlagId": "613abe09-ad84-4a99-aa69-a8262d040920",
+      "lockedFlagId": "169f9d04-03d3-417c-b5d1-b3248a0670c5",
       "schemaVersion": 2,
       "createdAt": "2026-12-01T02:46:38.125Z",
       "updatedAt": "2026-12-01T02:46:38.126Z",
@@ -393,8 +395,8 @@
       "name": "Gamma",
       "color": "#FFD166",
       "padIndex": 3,
-      "collectedFlagId": "shard_gamma",
-      "lockedFlagId": "locked_shard_gamma",
+      "collectedFlagId": "b9413374-3e1a-4ab2-baf8-69691e314b53",
+      "lockedFlagId": "ba2824e3-c832-4baa-bb90-c98698f9b1d7",
       "schemaVersion": 2,
       "createdAt": "2026-12-01T02:46:38.178Z",
       "updatedAt": "2026-12-01T02:46:38.179Z",
@@ -406,8 +408,8 @@
       "name": "Delta",
       "color": "#118AB2",
       "padIndex": 4,
-      "collectedFlagId": "shard_delta",
-      "lockedFlagId": "locked_shard_delta",
+      "collectedFlagId": "7be0cf55-262f-42f0-8b76-22bb82961d5e",
+      "lockedFlagId": "86055e8f-5bcd-4f2d-a24e-e20cf69e60a5",
       "schemaVersion": 2,
       "createdAt": "2026-12-01T02:46:38.233Z",
       "updatedAt": "2026-12-01T02:46:38.234Z",

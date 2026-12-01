@@ -17,7 +17,7 @@ The pack game is a generic "Comm Campaign Sample". It is not a live title export
 - A `hard` difficulty profile with `missDamage` 20 (the same override introduced in Phase B).
 - `memory_pad` with stamped attack kinds `damage`, `extendPattern`, `patternSwap`, and `glitchObscure` (param schemas exported on the module).
 - A two-phase Gate-style encounter (`enc-gate-two-phase`): phase `open-the-gate` (`memory_pad`) then `hack-the-drone` (`comm_board`, `padSource: unlockedShards`). Phase 2 HP is visual only at runtime; Forge does not model HP.
-- The same Phase B lock-in + hover chain (four shards, `pair`/`duo` sets). Hover `lanes` is a lane count, not a lock-in run count.
+- Shard `collectedFlagId` and `lockedFlagId` are the `flags[].id` values of the auto mirror records whose keys are `shard_<key>` and `locked_shard_<key>`. Same id form as every other flag ref. The same Phase B lock-in + hover chain (four shards, `pair`/`duo` sets). Hover `lanes` is a lane count, not a lock-in run count.
 - Miss feedback: `settings.commBoard.missFeedbackAudio.static` points at an sfx asset; the lock-in encounter stamps `missSpendsLife` / `missDamage` 10 / `missFeedback: static`.
 
 `resumeCurrentLock`, `refillOnLockIn`, `unlocksOn` / `addPad`, and the idempotent replay helpers (`remainingLockInSetIds`, `alreadyLockedSetIds`) are covered by unit tests rather than this pack.

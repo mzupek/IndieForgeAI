@@ -13,7 +13,7 @@ The pack game is a generic "Comm Board Sample". It is not a live title export.
 - Four shards (`alpha`–`delta`) and two non-major sets (`pair`, `duo`).
 - A lock-in `comm_board` encounter with an authored two-round pattern, plus a hover encounter whose `lockInEncounterId` / `lockInSetIds` point at that encounter and those sets. Winning hover run `i` implicitly grants every shard in `lockInSetIds[i]`.
 - Export stamps `missSpendsLife`, `missDamage` (10), and `missFeedback` (`static`) onto the comm encounter. `retryAttempts` is omitted (unlimited). A `hard` difficulty profile overrides `missDamage` to 20.
-- Shard `collectedFlagId` and `lockedFlagId` are flag keys (`shard_<key>`, `locked_shard_<key>`) that point at the mirror records in `flags[]`. `shards_locked` is unchanged.
+- Shard `collectedFlagId` and `lockedFlagId` are the `flags[].id` values of the auto mirror records whose keys are `shard_<key>` and `locked_shard_<key>`. Same id form as every other flag ref. `shards_locked` is unchanged.
 
 ## Recreate from a scratch data dir
 

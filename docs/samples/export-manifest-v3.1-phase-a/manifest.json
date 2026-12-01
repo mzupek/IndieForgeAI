@@ -1,8 +1,8 @@
 {
   "schemaVersion": 3,
-  "exportedAt": "2026-12-01T02:40:37.775Z",
+  "exportedAt": "2026-12-01T04:19:21.252Z",
   "game": {
-    "id": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+    "id": "0c73e2d8-48b7-459e-8b00-482b85a79672",
     "name": "Shard Catalog Sample",
     "engine": "unity",
     "key": "shard_catalog_sample"
@@ -11,11 +11,11 @@
   "clips": [],
   "presets": [],
   "schemaMinor": 0,
-  "forgeVersion": "714ee66344e76bfc4c30e4f7f3a904eda40eb814",
+  "forgeVersion": "6a9bdd3868c35b0083c34f92faf665ddb16b510a",
   "contentHash": "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "validation": {
     "ok": true,
-    "at": "2026-12-01T02:40:37.794Z",
+    "at": "2026-12-01T04:19:21.259Z",
     "errors": [],
     "warnings": [
       "symbolAssetId is omitted; art may land later",
@@ -51,8 +51,8 @@
   },
   "flags": [
     {
-      "id": "0d1e5390-95af-4d2a-8790-b259c78895a5",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "fb2393e4-6663-4fe3-9554-9964c6fd0efa",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "key": "shard_alpha",
       "name": "Alpha",
       "type": "bool",
@@ -60,12 +60,12 @@
       "scope": "game",
       "description": "Collected mirror for shard alpha",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.553Z",
-      "updatedAt": "2026-12-01T02:40:37.553Z"
+      "createdAt": "2026-12-01T04:19:21.024Z",
+      "updatedAt": "2026-12-01T04:19:21.024Z"
     },
     {
-      "id": "87bd6812-f1b4-426e-97d8-8438ca868b68",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "b09276bc-973d-4e51-93d9-122b9e8ebad4",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "key": "locked_shard_alpha",
       "name": "Locked Alpha",
       "type": "bool",
@@ -73,12 +73,12 @@
       "scope": "game",
       "description": "Locked mirror for shard alpha",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.553Z",
-      "updatedAt": "2026-12-01T02:40:37.553Z"
+      "createdAt": "2026-12-01T04:19:21.024Z",
+      "updatedAt": "2026-12-01T04:19:21.024Z"
     },
     {
-      "id": "94b1502d-c46f-4d22-b04c-a5b889ec9c25",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "e7fb3dc7-4797-42ad-9cff-25e52ca582b0",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "key": "shards_locked",
       "name": "Shards locked",
       "type": "int",
@@ -86,12 +86,12 @@
       "scope": "game",
       "description": "Convenience count of locked shards",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.553Z",
-      "updatedAt": "2026-12-01T02:40:37.553Z"
+      "createdAt": "2026-12-01T04:19:21.024Z",
+      "updatedAt": "2026-12-01T04:19:21.024Z"
     },
     {
-      "id": "94c65d12-6cc0-4ed6-9c94-c6a62ceafd0d",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "546f569e-def8-4699-9436-6a98e8b85d93",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "key": "shard_beta",
       "name": "Beta",
       "type": "bool",
@@ -99,12 +99,12 @@
       "scope": "game",
       "description": "Collected mirror for shard beta",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.607Z",
-      "updatedAt": "2026-12-01T02:40:37.607Z"
+      "createdAt": "2026-12-01T04:19:21.081Z",
+      "updatedAt": "2026-12-01T04:19:21.081Z"
     },
     {
-      "id": "31b740dc-34f4-4053-8fff-c2d8a000826e",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "71f93e8c-d12f-402f-bf79-b2b758fc0a31",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "key": "locked_shard_beta",
       "name": "Locked Beta",
       "type": "bool",
@@ -112,66 +112,66 @@
       "scope": "game",
       "description": "Locked mirror for shard beta",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.607Z",
-      "updatedAt": "2026-12-01T02:40:37.607Z"
+      "createdAt": "2026-12-01T04:19:21.081Z",
+      "updatedAt": "2026-12-01T04:19:21.081Z"
     }
   ],
   "triggers": [
     {
-      "id": "a785b5f7-7062-429d-878e-9dc1a932f123",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "e1f6ffd0-3108-48fa-b82b-e958b0c465b1",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "name": "Pair lock",
       "kind": "onShardLockIn",
-      "sourceRef": "92cec089-5d58-4f6f-825e-39bc225bd855",
+      "sourceRef": "9437489c-677d-44f9-b4f1-7984ce04d73c",
       "once": true,
       "effects": [],
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.716Z",
-      "updatedAt": "2026-12-01T02:40:37.717Z",
+      "createdAt": "2026-12-01T04:19:21.193Z",
+      "updatedAt": "2026-12-01T04:19:21.193Z",
       "key": "on_pair_lock"
     }
   ],
   "shards": [
     {
-      "id": "03f2f827-f7cc-4790-b674-73c02bf2e1d3",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "c214fe71-f7bd-4c16-abee-44a13e38356c",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "name": "Alpha",
       "color": "#2EC4B6",
       "padIndex": 1,
-      "collectedFlagId": "shard_alpha",
-      "lockedFlagId": "locked_shard_alpha",
+      "collectedFlagId": "fb2393e4-6663-4fe3-9554-9964c6fd0efa",
+      "lockedFlagId": "b09276bc-973d-4e51-93d9-122b9e8ebad4",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.553Z",
-      "updatedAt": "2026-12-01T02:40:37.553Z",
+      "createdAt": "2026-12-01T04:19:21.023Z",
+      "updatedAt": "2026-12-01T04:19:21.023Z",
       "key": "alpha"
     },
     {
-      "id": "91d7723b-bd0e-4296-ab6c-05665a99166e",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "997a00fa-1a29-4e12-9acf-d3a8bfe24a83",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "name": "Beta",
       "color": "#FF6B6B",
       "padIndex": 2,
-      "collectedFlagId": "shard_beta",
-      "lockedFlagId": "locked_shard_beta",
+      "collectedFlagId": "546f569e-def8-4699-9436-6a98e8b85d93",
+      "lockedFlagId": "71f93e8c-d12f-402f-bf79-b2b758fc0a31",
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.607Z",
-      "updatedAt": "2026-12-01T02:40:37.607Z",
+      "createdAt": "2026-12-01T04:19:21.080Z",
+      "updatedAt": "2026-12-01T04:19:21.081Z",
       "key": "beta"
     }
   ],
   "shardSets": [
     {
-      "id": "92cec089-5d58-4f6f-825e-39bc225bd855",
-      "gameId": "94af9e9b-0d7d-4e83-b8d9-cd13cc507a5b",
+      "id": "9437489c-677d-44f9-b4f1-7984ce04d73c",
+      "gameId": "0c73e2d8-48b7-459e-8b00-482b85a79672",
       "shardIds": [
-        "03f2f827-f7cc-4790-b674-73c02bf2e1d3",
-        "91d7723b-bd0e-4296-ab6c-05665a99166e"
+        "c214fe71-f7bd-4c16-abee-44a13e38356c",
+        "997a00fa-1a29-4e12-9acf-d3a8bfe24a83"
       ],
       "sequenceLength": 4,
       "major": false,
       "schemaVersion": 2,
-      "createdAt": "2026-12-01T02:40:37.663Z",
-      "updatedAt": "2026-12-01T02:40:37.663Z",
+      "createdAt": "2026-12-01T04:19:21.137Z",
+      "updatedAt": "2026-12-01T04:19:21.137Z",
       "key": "pair",
       "name": "Pair",
       "sequence": [
