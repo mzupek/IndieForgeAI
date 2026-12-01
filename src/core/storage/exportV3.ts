@@ -54,7 +54,10 @@ export const KNOWN_EFFECT_KEYS = [
   'grantRevealToken',
   'grantShard',
   'refillLife',
-  'addHeartContainer'
+  'addHeartContainer',
+  'addPad',
+  'unlockPower',
+  'addPowerCharges'
 ] as const
 
 /** Screen-takeover effects must be last in their list (warning if not). */
