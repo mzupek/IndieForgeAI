@@ -478,6 +478,7 @@ function region(over: Partial<Region> = {}): Region {
   p.stages![0].entryRegionId = 'r-entry'
   p.stages![0].entryAnchor = 'a-start'
   p.stages![0].clearedBy = ['e-gate']
+  p.stages![0].entrySceneId = 'scene-a'
   p.worlds![0].map = {
     backgroundAssetId: 'bg-map',
     nodes: [{ id: 'n-gate', stageId: 'stage-a', pos: [0.18, 0.72] }],
@@ -514,6 +515,7 @@ function region(over: Partial<Region> = {}): Region {
         order: 1,
         entryRegionId: '@region-gate-approach',
         entryAnchor: 'a-start',
+        entrySceneId: 'scene-a',
         clearedBy: ['@enc-boss']
       }
     ],

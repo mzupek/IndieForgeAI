@@ -39,7 +39,21 @@ function base(): AssetPipelineProject {
     poses: [],
     clips: [],
     scenePresets: [],
-    scenes: [],
+    scenes: [
+      {
+        id: 'scene-start',
+        gameId: 'game-a',
+        name: 'World Start',
+        cast: [],
+        poseRefs: [],
+        clipRefs: [],
+        audioRefs: [],
+        interactionHooks: [],
+        attachedPresets: [],
+        createdAt: now,
+        updatedAt: now
+      }
+    ],
     storyboards: [],
     storyboardShots: [],
     exportProfiles: [],
@@ -69,6 +83,7 @@ function base(): AssetPipelineProject {
         key: 'world-1',
         name: 'World 1',
         order: 1,
+        entrySceneId: 'scene-start',
         schemaVersion: 2,
         createdAt: now,
         updatedAt: now
