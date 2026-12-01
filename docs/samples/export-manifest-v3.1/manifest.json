@@ -1,0 +1,776 @@
+{
+  "schemaVersion": 3,
+  "exportedAt": "2026-12-01T04:34:56.818Z",
+  "game": {
+    "id": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+    "name": "Export 3.1 Sample",
+    "engine": "unity",
+    "key": "export_31_sample",
+    "startWorldId": "66f29b6c-699e-4878-b0ae-ac172b671dcf"
+  },
+  "characters": [],
+  "clips": [],
+  "presets": [],
+  "schemaMinor": 1,
+  "forgeVersion": "66ea5f68b921cf9a3fbd83a7bd4c05747c8d4163",
+  "contentHash": "sha256:19a56287e56cac496db2e0fbf4d86fca69aeef8a90d8fe0f9fe3d62d5cc1cbab",
+  "validation": {
+    "ok": true,
+    "at": "2026-12-01T04:34:56.830Z",
+    "errors": [],
+    "warnings": [
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later",
+      "symbolAssetId is omitted; art may land later"
+    ],
+    "checks": [
+      {
+        "id": "shard:shards.alpha.symbolAssetId",
+        "ok": false,
+        "level": "warning",
+        "message": "symbolAssetId is omitted; art may land later"
+      },
+      {
+        "id": "shard:shards.beta.symbolAssetId",
+        "ok": false,
+        "level": "warning",
+        "message": "symbolAssetId is omitted; art may land later"
+      },
+      {
+        "id": "shard:shards.gamma.symbolAssetId",
+        "ok": false,
+        "level": "warning",
+        "message": "symbolAssetId is omitted; art may land later"
+      },
+      {
+        "id": "shard:shards.delta.symbolAssetId",
+        "ok": false,
+        "level": "warning",
+        "message": "symbolAssetId is omitted; art may land later"
+      }
+    ]
+  },
+  "settings": {
+    "poseSlots": [],
+    "assetCategories": [],
+    "encounterTypes": [
+      "battle",
+      "puzzle",
+      "minigame",
+      "story"
+    ],
+    "modules": [
+      {
+        "id": "comm_board",
+        "label": "Comm board",
+        "typeIds": [
+          "puzzle"
+        ],
+        "winConditions": [
+          "sequence"
+        ],
+        "paramSpecs": [
+          {
+            "key": "padCount",
+            "type": "int",
+            "min": 4,
+            "default": 4,
+            "required": true
+          },
+          {
+            "key": "sequenceLengths",
+            "type": "intList",
+            "required": true
+          },
+          {
+            "key": "playbackStepSec",
+            "type": "float",
+            "min": 0
+          },
+          {
+            "key": "missSpendsLife",
+            "type": "bool",
+            "default": true
+          },
+          {
+            "key": "missDamage",
+            "type": "int",
+            "min": 0,
+            "default": 10,
+            "required": true
+          },
+          {
+            "key": "missFeedback",
+            "type": "enum",
+            "options": [
+              "static"
+            ],
+            "default": "static"
+          },
+          {
+            "key": "retryAttempts",
+            "type": "int",
+            "min": 1
+          }
+        ]
+      },
+      {
+        "id": "hover_test",
+        "label": "Hover test",
+        "typeIds": [
+          "minigame"
+        ]
+      },
+      {
+        "id": "memory_pad",
+        "label": "Memory pad",
+        "typeIds": [
+          "battle"
+        ],
+        "attackKinds": [
+          {
+            "key": "damage",
+            "label": "Damage"
+          },
+          {
+            "key": "extendPattern",
+            "label": "Extend pattern",
+            "params": [
+              {
+                "key": "by",
+                "type": "int",
+                "min": 1,
+                "required": true
+              }
+            ]
+          },
+          {
+            "key": "patternSwap",
+            "label": "Pattern swap",
+            "params": [
+              {
+                "key": "afterStep",
+                "type": "int",
+                "min": 0,
+                "required": true
+              },
+              {
+                "key": "mode",
+                "type": "enum",
+                "options": [
+                  "swap",
+                  "randomizeRemaining"
+                ],
+                "required": true
+              }
+            ]
+          },
+          {
+            "key": "glitchObscure",
+            "label": "Glitch obscure",
+            "params": [
+              {
+                "key": "durationSec",
+                "type": "float",
+                "min": 0,
+                "required": true
+              },
+              {
+                "key": "target",
+                "type": "enum",
+                "options": [
+                  "pads",
+                  "screen"
+                ],
+                "required": true
+              },
+              {
+                "key": "afterStep",
+                "type": "int",
+                "min": 0,
+                "required": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "playerLife": {
+      "pointsPerHeart": 20,
+      "startingHearts": 5,
+      "heartsDisplay": "half",
+      "refillOnEncounterStart": true,
+      "continuePolicy": {
+        "adventure": "unlimited",
+        "classic": "gameOver"
+      },
+      "newContainerArrivesFull": true
+    },
+    "playModes": [
+      {
+        "key": "adventure",
+        "name": "Adventure",
+        "default": true
+      },
+      {
+        "key": "classic",
+        "name": "Classic"
+      }
+    ],
+    "commBoard": {
+      "startingPadCount": 4,
+      "maxPadCount": 6,
+      "pads": [
+        {
+          "index": 1,
+          "unlockedByDefault": true,
+          "shardId": "dcc5b80c-00d0-4193-8d73-bd904fdc19dc"
+        },
+        {
+          "index": 2,
+          "unlockedByDefault": true,
+          "shardId": "a789a949-13e6-422c-991d-832e2fa5377b"
+        },
+        {
+          "index": 3,
+          "unlockedByDefault": true,
+          "shardId": "34791618-c39d-469a-9553-2a582a653a9a"
+        },
+        {
+          "index": 4,
+          "unlockedByDefault": true,
+          "shardId": "b0193475-7bce-4f67-a4e7-704db37787f0"
+        },
+        {
+          "index": 5,
+          "unlockedByDefault": false
+        },
+        {
+          "index": 6,
+          "unlockedByDefault": false
+        }
+      ],
+      "powers": [
+        {
+          "id": "1dbb32e4-6a9b-4122-b4b0-41efda04fddc",
+          "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+          "key": "pattern_echo",
+          "name": "Pattern Echo",
+          "chargesPerEncounter": 1,
+          "flagId": "18e835f0-db46-415f-abc2-df41f05e2a23",
+          "schemaVersion": 2,
+          "createdAt": "2026-12-01T04:34:18.879Z",
+          "updatedAt": "2026-12-01T04:34:18.879Z",
+          "behavior": "echo_replay"
+        }
+      ],
+      "patternModes": [
+        "reverse",
+        "speed"
+      ],
+      "missFeedbackAudio": {
+        "static": "21395634-f196-46a2-a1b7-a935288dad0a"
+      }
+    }
+  },
+  "difficultyProfiles": [
+    {
+      "id": "79976eb6-e4f4-427e-8ecf-5111eba90dc5",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "Hard",
+      "heroHpMultiplier": 1,
+      "playbackSpeed": 1,
+      "attackWeightScale": 1,
+      "hintCharges": 0,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:37.890Z",
+      "updatedAt": "2026-12-01T04:34:37.890Z",
+      "key": "hard",
+      "missDamage": 20
+    }
+  ],
+  "worlds": [
+    {
+      "id": "66f29b6c-699e-4878-b0ae-ac172b671dcf",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "World A",
+      "order": 1,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.061Z",
+      "updatedAt": "2026-12-01T04:34:19.061Z",
+      "key": "world-a",
+      "entrySceneId": "679d270b-37b3-4d2b-8bc1-e073b26e66ca",
+      "noiseProfileId": "813cde0d-daae-4f7a-a21b-b3dce279a059"
+    }
+  ],
+  "stages": [
+    {
+      "id": "e8fdd1c0-7f46-41e6-a9c7-be8795c3f359",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "worldId": "66f29b6c-699e-4878-b0ae-ac172b671dcf",
+      "name": "Stage A",
+      "order": 1,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.118Z",
+      "updatedAt": "2026-12-01T04:34:19.118Z",
+      "key": "stage-a",
+      "entrySceneId": "679d270b-37b3-4d2b-8bc1-e073b26e66ca"
+    }
+  ],
+  "encounters": [
+    {
+      "id": "5b7480fa-fb1e-439e-a717-65871090ed08",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "stageId": "e8fdd1c0-7f46-41e6-a9c7-be8795c3f359",
+      "name": "Lock-in",
+      "typeId": "puzzle",
+      "moduleId": "comm_board",
+      "stars": [],
+      "order": 1,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:56.641Z",
+      "updatedAt": "2026-12-01T04:34:56.641Z",
+      "key": "enc-comm-lockin",
+      "tuningProfileId": "0283dfb2-1b69-4eb6-8c7a-5f6f71ff0546",
+      "pattern": {
+        "rounds": 2,
+        "defaultVariation": "normal",
+        "defaultSequenceSource": "authored",
+        "roundsSpec": [
+          {
+            "index": 1,
+            "variation": "normal",
+            "sequenceSource": "authored",
+            "sequence": [
+              1,
+              2
+            ]
+          },
+          {
+            "index": 2,
+            "variation": "reverse",
+            "sequenceSource": "authored",
+            "sequence": [
+              3,
+              4
+            ]
+          }
+        ]
+      },
+      "noiseProfileId": "813cde0d-daae-4f7a-a21b-b3dce279a059",
+      "continueReset": "worldStart",
+      "playModeKey": "adventure",
+      "missSpendsLife": true,
+      "missDamage": 10,
+      "missFeedback": "static"
+    },
+    {
+      "id": "cf0667e1-3b47-405f-9c3f-2aa73f82d76c",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "stageId": "e8fdd1c0-7f46-41e6-a9c7-be8795c3f359",
+      "name": "Hover",
+      "typeId": "minigame",
+      "moduleId": "hover_test",
+      "stars": [],
+      "order": 2,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:56.700Z",
+      "updatedAt": "2026-12-01T04:34:56.700Z",
+      "key": "enc-hover-test",
+      "lockInEncounterId": "5b7480fa-fb1e-439e-a717-65871090ed08",
+      "lockInSetIds": [
+        "2d41a746-c17c-42a7-8a3c-4d659565e3a9",
+        "01a54234-5737-43d6-97ad-61d806644a5c"
+      ],
+      "continueReset": "worldStart",
+      "playModeKey": "adventure"
+    },
+    {
+      "id": "6dd751b6-1b8c-41d7-ae88-a64cdb9a02fe",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "stageId": "e8fdd1c0-7f46-41e6-a9c7-be8795c3f359",
+      "name": "Gate two-phase",
+      "typeId": "battle",
+      "moduleId": "memory_pad",
+      "stars": [],
+      "order": 3,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:56.757Z",
+      "updatedAt": "2026-12-01T04:34:56.757Z",
+      "key": "enc-gate-two-phase",
+      "continueReset": "worldStart",
+      "playModeKey": "adventure",
+      "phases": [
+        {
+          "key": "open-the-gate",
+          "moduleId": "memory_pad"
+        },
+        {
+          "key": "hack-the-drone",
+          "moduleId": "comm_board",
+          "padSource": "unlockedShards",
+          "pattern": {
+            "rounds": 2,
+            "defaultVariation": "normal",
+            "defaultSequenceSource": "authored",
+            "roundsSpec": [
+              {
+                "index": 1,
+                "variation": "normal",
+                "sequenceSource": "authored",
+                "sequence": [
+                  1,
+                  2
+                ]
+              },
+              {
+                "index": 2,
+                "variation": "reverse",
+                "sequenceSource": "authored",
+                "sequence": [
+                  3,
+                  4
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "flags": [
+    {
+      "id": "841a6c6e-4c92-4c59-82f9-efd996d7ac2d",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "life_heart_containers",
+      "name": "Heart containers",
+      "type": "int",
+      "default": 0,
+      "scope": "game",
+      "description": "Auto number flag for earned life heart containers",
+      "schemaVersion": 1,
+      "createdAt": "2026-12-01T04:34:18.556Z",
+      "updatedAt": "2026-12-01T04:34:18.556Z"
+    },
+    {
+      "id": "8b80aadd-544b-429a-87fd-2a2fdae62750",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "comm_pads",
+      "name": "Comm pads",
+      "type": "int",
+      "default": 4,
+      "scope": "game",
+      "description": "Mirror of the unlocked wrist-comm pad count",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:18.818Z",
+      "updatedAt": "2026-12-01T04:34:18.818Z"
+    },
+    {
+      "id": "18e835f0-db46-415f-abc2-df41f05e2a23",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "power_pattern_echo",
+      "name": "Pattern Echo",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Unlocked mirror for power power_pattern_echo",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:18.880Z",
+      "updatedAt": "2026-12-01T04:34:18.880Z"
+    },
+    {
+      "id": "684aa70f-6101-4732-8867-f5641eb1aa04",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "shard_alpha",
+      "name": "Alpha",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Collected mirror for shard alpha",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.184Z",
+      "updatedAt": "2026-12-01T04:34:19.184Z"
+    },
+    {
+      "id": "c061af28-cefa-4b29-acb8-a1c73e2e1d58",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "locked_shard_alpha",
+      "name": "Locked Alpha",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Locked mirror for shard alpha",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.184Z",
+      "updatedAt": "2026-12-01T04:34:19.184Z"
+    },
+    {
+      "id": "63dd5090-3760-4ff1-a2ad-337529960fe9",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "shards_locked",
+      "name": "Shards locked",
+      "type": "int",
+      "default": 0,
+      "scope": "game",
+      "description": "Convenience count of locked shards",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.184Z",
+      "updatedAt": "2026-12-01T04:34:19.184Z"
+    },
+    {
+      "id": "ee81eb42-b4bb-40ae-92db-306e769f1e1a",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "shard_beta",
+      "name": "Beta",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Collected mirror for shard beta",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.243Z",
+      "updatedAt": "2026-12-01T04:34:19.243Z"
+    },
+    {
+      "id": "1b4b500b-5597-4524-b4aa-d529b59dace7",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "locked_shard_beta",
+      "name": "Locked Beta",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Locked mirror for shard beta",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.243Z",
+      "updatedAt": "2026-12-01T04:34:19.243Z"
+    },
+    {
+      "id": "5a1dccc8-a18d-438c-b5b2-08f0e1f173af",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "shard_gamma",
+      "name": "Gamma",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Collected mirror for shard gamma",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.300Z",
+      "updatedAt": "2026-12-01T04:34:19.300Z"
+    },
+    {
+      "id": "60109c92-fcc4-462d-a7b5-8365c0c48132",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "locked_shard_gamma",
+      "name": "Locked Gamma",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Locked mirror for shard gamma",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.300Z",
+      "updatedAt": "2026-12-01T04:34:19.300Z"
+    },
+    {
+      "id": "4b0f6d7c-cdbe-417d-a6b2-af621ca722e9",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "shard_delta",
+      "name": "Delta",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Collected mirror for shard delta",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.356Z",
+      "updatedAt": "2026-12-01T04:34:19.356Z"
+    },
+    {
+      "id": "dc6dba8d-7d6e-49c5-ae3b-d716be2db97d",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "key": "locked_shard_delta",
+      "name": "Locked Delta",
+      "type": "bool",
+      "default": false,
+      "scope": "game",
+      "description": "Locked mirror for shard delta",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.356Z",
+      "updatedAt": "2026-12-01T04:34:19.356Z"
+    }
+  ],
+  "shards": [
+    {
+      "id": "dcc5b80c-00d0-4193-8d73-bd904fdc19dc",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "Alpha",
+      "color": "#2EC4B6",
+      "padIndex": 1,
+      "collectedFlagId": "684aa70f-6101-4732-8867-f5641eb1aa04",
+      "lockedFlagId": "c061af28-cefa-4b29-acb8-a1c73e2e1d58",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.183Z",
+      "updatedAt": "2026-12-01T04:34:19.184Z",
+      "key": "alpha"
+    },
+    {
+      "id": "a789a949-13e6-422c-991d-832e2fa5377b",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "Beta",
+      "color": "#FF6B6B",
+      "padIndex": 2,
+      "collectedFlagId": "ee81eb42-b4bb-40ae-92db-306e769f1e1a",
+      "lockedFlagId": "1b4b500b-5597-4524-b4aa-d529b59dace7",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.242Z",
+      "updatedAt": "2026-12-01T04:34:19.243Z",
+      "key": "beta"
+    },
+    {
+      "id": "34791618-c39d-469a-9553-2a582a653a9a",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "Gamma",
+      "color": "#FFD166",
+      "padIndex": 3,
+      "collectedFlagId": "5a1dccc8-a18d-438c-b5b2-08f0e1f173af",
+      "lockedFlagId": "60109c92-fcc4-462d-a7b5-8365c0c48132",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.300Z",
+      "updatedAt": "2026-12-01T04:34:19.300Z",
+      "key": "gamma"
+    },
+    {
+      "id": "b0193475-7bce-4f67-a4e7-704db37787f0",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "Delta",
+      "color": "#118AB2",
+      "padIndex": 4,
+      "collectedFlagId": "4b0f6d7c-cdbe-417d-a6b2-af621ca722e9",
+      "lockedFlagId": "dc6dba8d-7d6e-49c5-ae3b-d716be2db97d",
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.356Z",
+      "updatedAt": "2026-12-01T04:34:19.356Z",
+      "key": "delta"
+    }
+  ],
+  "shardSets": [
+    {
+      "id": "2d41a746-c17c-42a7-8a3c-4d659565e3a9",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "shardIds": [
+        "dcc5b80c-00d0-4193-8d73-bd904fdc19dc",
+        "a789a949-13e6-422c-991d-832e2fa5377b"
+      ],
+      "sequenceLength": 2,
+      "major": false,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.412Z",
+      "updatedAt": "2026-12-01T04:34:19.413Z",
+      "key": "pair",
+      "name": "Pair",
+      "sequence": [
+        1,
+        2
+      ]
+    },
+    {
+      "id": "01a54234-5737-43d6-97ad-61d806644a5c",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "shardIds": [
+        "34791618-c39d-469a-9553-2a582a653a9a",
+        "b0193475-7bce-4f67-a4e7-704db37787f0"
+      ],
+      "sequenceLength": 2,
+      "major": false,
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:19.469Z",
+      "updatedAt": "2026-12-01T04:34:19.469Z",
+      "key": "duo",
+      "name": "Duo",
+      "sequence": [
+        3,
+        4
+      ]
+    }
+  ],
+  "revealTokenRules": {
+    "held": "savedCountPerType",
+    "spenders": []
+  },
+  "tuningProfiles": [
+    {
+      "id": "0283dfb2-1b69-4eb6-8c7a-5f6f71ff0546",
+      "name": "Comm default",
+      "params": {
+        "padCount": 4,
+        "sequenceLengths": [
+          2,
+          2
+        ],
+        "missSpendsLife": true,
+        "missDamage": 10,
+        "missFeedback": "static"
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "679d270b-37b3-4d2b-8bc1-e073b26e66ca",
+      "name": "World Start"
+    }
+  ],
+  "noiseProfiles": [
+    {
+      "id": "813cde0d-daae-4f7a-a21b-b3dce279a059",
+      "gameId": "d3e85d8c-82dd-4f14-90fd-5bbe97aedfc5",
+      "name": "World comm noise",
+      "stages": [
+        {
+          "index": 1,
+          "audioId": "21df855d-5f9f-45a3-9559-314642fb452c",
+          "label": "idle",
+          "loop": true
+        }
+      ],
+      "schemaVersion": 2,
+      "createdAt": "2026-12-01T04:34:18.942Z",
+      "updatedAt": "2026-12-01T04:34:18.942Z",
+      "key": "noise-world",
+      "progressesOn": "round"
+    }
+  ],
+  "themeSlots": [
+    {
+      "id": "dd45dfd0-5a8c-4251-9962-628ade5adad3",
+      "name": "Wrist Comm HUD",
+      "key": "wrist_comm_hud",
+      "description": "Shared wrist-comm face."
+    },
+    {
+      "id": "f0d835f1-11ca-404d-8ceb-2e8bafeb732b",
+      "name": "Continue screen",
+      "key": "continue_screen",
+      "description": "Continue or quit to map."
+    }
+  ],
+  "audioAssets": [
+    {
+      "id": "21395634-f196-46a2-a1b7-a935288dad0a",
+      "name": "Static miss",
+      "kind": "sfx",
+      "file": "library/audio/21395634-f196-46a2-a1b7-a935288dad0a.wav",
+      "sha256": "e6fed24d5b766f94291899aec8f7975215b82097ebe645a062c9288124c1060b",
+      "durationSec": 0.2
+    },
+    {
+      "id": "21df855d-5f9f-45a3-9559-314642fb452c",
+      "name": "World comm noise",
+      "kind": "noise",
+      "file": "library/audio/21df855d-5f9f-45a3-9559-314642fb452c.wav",
+      "sha256": "b586ead0aa500db8cfa0173bef1000c2d8f112963a53dd60668c56a0f7b156f2",
+      "durationSec": 0.5
+    }
+  ]
+}
