@@ -112,6 +112,7 @@ export const IPC_CHANNELS = {
   SHOT_CALLOUT_GET: 'shot:calloutGet',
   SHOT_CALLOUT_UPDATE: 'shot:calloutUpdate',
   SHOT_CALLOUT_DELETE: 'shot:calloutDelete',
+  SHOT_CALLOUT_MOVE: 'shot:calloutMove',
   SHOT_BACKGROUND_KEY_ADD: 'shot:backgroundKeyAdd',
   SHOT_BACKGROUND_KEY_LIST: 'shot:backgroundKeyList',
   SHOT_BACKGROUND_KEY_GET: 'shot:backgroundKeyGet',

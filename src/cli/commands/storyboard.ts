@@ -40,6 +40,7 @@ import {
   listShotCallouts,
   getShotCallout,
   updateShotCallout,
+  moveShotCallout,
   removeShotCallout,
   addShotBackgroundKey,
   listShotBackgroundKeys,
@@ -258,7 +259,7 @@ export function registerStoryboardCommands(program: Command): void {
     .description('Update shot properties')
     .requiredOption('--id <shotId>', 'Shot ID')
     .option('--name <name>', 'New name')
-    .option('--duration <seconds>', 'Duration in seconds (user-entered; shrink is refused if audio/clips/keys/camera/effects/event-cues/callouts/background-keys/visibility-range would be cut; previous length is not restored from history)')
+    .option('--duration <seconds>', 'Duration in seconds (user-entered; shrink is refused if audio/clips/keys/camera/effects/event-cues/background-keys/visibility-range would be cut; previous length is not restored from history)')
     .option('--notes <text>', 'Notes for engineer')
     .option('--background-image <path>', 'Direct-import image (copied into studio backgrounds/; not an external path)')
     .option('--background-asset <id>', 'Library visual asset id (selected Game; full image, not thumbnail)')
@@ -925,7 +926,7 @@ export function registerStoryboardCommands(program: Command): void {
   const shotCalloutCmd = shotCmd
     .command('callout')
     .description(
-      'Comic dialog/narration callouts on a shot: speech bubble, caption box, or thought bubble with speaker, anchor, tail, timing, and an optional dialogue line link. Times are seconds (or --start-ms/--duration-ms). Pass "" to clear an optional field on update.'
+      'Comic tap-to-advance callouts on a shot: speech bubble, caption box, or thought bubble with speaker, anchor, tail, and an optional dialogue line link. Untimed: the list order is the read order (index 0 first). Pass "" to clear an optional field on update.'
     )
 
   const calloutOptions = (cmd: Command): Command =>
@@ -936,10 +937,6 @@ export function registerStoryboardCommands(program: Command): void {
       .option('--x <0..1>', 'Anchor x (box center) in normalized stage space')
       .option('--y <0..1>', 'Anchor y (box center) in normalized stage space')
       .option('--tail <layerOrCharacterId>', 'Tail target: a layer id on this shot, or a character id with a layer on this shot')
-      .option('--start <seconds>', 'Start time on the shot (seconds)')
-      .option('--start-ms <ms>', 'Start time on the shot (milliseconds)')
-      .option('--duration <seconds>', 'Duration (seconds, > 0, must end within the shot)')
-      .option('--duration-ms <ms>', 'Duration (milliseconds)')
       .option('--style <key>', 'Free-form style key for the runtime (e.g. shout, whisper)')
       .option('--font <ref>', 'Font id, Game Definition theme slot id, or "default"')
       .option('--palette <ref>', 'Palette id, Game Definition theme slot id, or "default"')
@@ -948,15 +945,6 @@ export function registerStoryboardCommands(program: Command): void {
       .option('--json', 'Output as JSON')
 
   const calloutInputFromOptions = (options: Record<string, any>): CalloutInput => {
-    const msToSec = (raw: string, label: string): number => {
-      const n = Number(raw)
-      if (String(raw).trim() === '' || !Number.isFinite(n)) throw new Error(`${label} must be a number, got '${raw}'`)
-      return n / 1000
-    }
-    if (options.start !== undefined && options.startMs !== undefined) throw new Error('Use --start or --start-ms, not both')
-    if (options.duration !== undefined && options.durationMs !== undefined) {
-      throw new Error('Use --duration or --duration-ms, not both')
-    }
     const input: CalloutInput = {}
     if (options.kind !== undefined) input.kind = options.kind
     if (options.text !== undefined) input.text = options.text
@@ -964,10 +952,6 @@ export function registerStoryboardCommands(program: Command): void {
     if (options.x !== undefined) input.anchorX = options.x
     if (options.y !== undefined) input.anchorY = options.y
     if (options.tail !== undefined) input.tailTargetId = options.tail
-    if (options.start !== undefined) input.t = options.start
-    if (options.startMs !== undefined) input.t = msToSec(options.startMs, '--start-ms')
-    if (options.duration !== undefined) input.durationSec = options.duration
-    if (options.durationMs !== undefined) input.durationSec = msToSec(options.durationMs, '--duration-ms')
     if (options.style !== undefined) input.styleKey = options.style
     if (options.font !== undefined) input.fontRef = options.font
     if (options.palette !== undefined) input.paletteRef = options.palette
@@ -979,16 +963,22 @@ export function registerStoryboardCommands(program: Command): void {
   calloutOptions(
     shotCalloutCmd
       .command('add')
-      .description('Add a callout to a shot (defaults: kind bubble, anchor 0.5,0.2, start 0s, duration 2s)')
+      .description('Add a callout to a shot (defaults: kind bubble, anchor 0.5,0.2; appended last unless --index)')
       .requiredOption('--shot <shotId>', 'Shot ID')
+      .option('--index <n>', 'Insert at 0-based position n in the read order (default: append; clamped to the end)')
   ).action(async (options, cmd) => {
     try {
       const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
-      const result = await addShotCallout(options.shot, calloutInputFromOptions(options), getDataDir(mergedOpts.dataDir))
+      const result = await addShotCallout(
+        options.shot,
+        calloutInputFromOptions(options),
+        getDataDir(mergedOpts.dataDir),
+        options.index
+      )
       if (mergedOpts.json) {
         console.log(JSON.stringify(result, null, 2))
       } else {
-        console.log(`✓ Callout ${describeCallout(result.callout)}`)
+        console.log(`✓ Callout ${describeCallout(result.callout, result.index)}`)
         for (const w of result.warnings) console.log(`⚠ ${w}`)
       }
     } catch (err) {
@@ -999,7 +989,7 @@ export function registerStoryboardCommands(program: Command): void {
 
   shotCalloutCmd
     .command('list')
-    .description('List callouts on a shot (sorted by start time)')
+    .description('List callouts on a shot in read order (each with its 0-based order)')
     .requiredOption('--shot <shotId>', 'Shot ID')
     .option('--json', 'Output as JSON')
     .action(async (options, cmd) => {
@@ -1007,11 +997,11 @@ export function registerStoryboardCommands(program: Command): void {
         const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
         const callouts = await listShotCallouts(options.shot, getDataDir(mergedOpts.dataDir))
         if (mergedOpts.json) {
-          console.log(JSON.stringify(callouts, null, 2))
+          console.log(JSON.stringify(callouts.map((c, order) => ({ order, ...c })), null, 2))
         } else if (callouts.length === 0) {
           console.log('No callouts')
         } else {
-          for (const callout of callouts) console.log(describeCallout(callout))
+          callouts.forEach((callout, order) => console.log(describeCallout(callout, order)))
         }
       } catch (err) {
         console.error('Error:', err instanceof Error ? err.message : err)
@@ -1029,10 +1019,12 @@ export function registerStoryboardCommands(program: Command): void {
         const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
         const found = await getShotCallout(options.id, getDataDir(mergedOpts.dataDir))
         if (!found) throw new Error(`Callout not found: ${options.id}`)
+        const shotCallouts = await listShotCallouts(found.shotId, getDataDir(mergedOpts.dataDir))
+        const order = shotCallouts.findIndex((c) => c.id === options.id)
         if (mergedOpts.json) {
-          console.log(JSON.stringify(found, null, 2))
+          console.log(JSON.stringify({ shotId: found.shotId, order, callout: found.callout }, null, 2))
         } else {
-          console.log(`shot=${found.shotId}  ${describeCallout(found.callout)}`)
+          console.log(`shot=${found.shotId}  ${describeCallout(found.callout, order)}`)
         }
       } catch (err) {
         console.error('Error:', err instanceof Error ? err.message : err)
@@ -1062,6 +1054,28 @@ export function registerStoryboardCommands(program: Command): void {
       process.exit(1)
     }
   })
+
+  shotCalloutCmd
+    .command('move')
+    .description('Move a callout to a 0-based position in the read order (clamped to the last position)')
+    .requiredOption('--id <calloutId>', 'Callout ID')
+    .requiredOption('--to <n>', 'New 0-based position')
+    .option('--json', 'Output as JSON')
+    .action(async (options, cmd) => {
+      try {
+        const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+        const result = await moveShotCallout(options.id, options.to, getDataDir(mergedOpts.dataDir))
+        if (mergedOpts.json) {
+          console.log(JSON.stringify({ callout: result.callout, index: result.index, order: result.callouts.map((c) => c.id) }, null, 2))
+        } else {
+          console.log(`✓ Moved callout ${result.callout.id} to position ${result.index}`)
+          result.callouts.forEach((c, i) => console.log(describeCallout(c, i)))
+        }
+      } catch (err) {
+        console.error('Error:', err instanceof Error ? err.message : err)
+        process.exit(1)
+      }
+    })
 
   shotCalloutCmd
     .command('remove')

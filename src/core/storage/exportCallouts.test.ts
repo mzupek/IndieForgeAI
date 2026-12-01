@@ -8,7 +8,7 @@ import { existsSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, it } from 'node:test'
 import type { AssetPipelineProject } from '@shared/types/assetPipeline'
-import { buildCallout } from '../../shared/storyboard/callouts'
+import { buildCallout, insertCalloutAt, moveCalloutTo } from '../../shared/storyboard/callouts'
 import { calloutTestPipeline } from '../../shared/storyboard/callouts.fixture'
 import {
   canonicalJson,
@@ -27,34 +27,34 @@ function pipelineWithCallouts(): AssetPipelineProject {
   const p = calloutTestPipeline()
   p.storyboardShots[0].callouts = [
     buildCallout('callout-caption', {
-      kind: 'caption', text: 'Meanwhile, across town.', anchorX: 0.5, anchorY: 0.08, t: 0, durationSec: 1.25,
+      kind: 'caption', text: 'Narration box.', anchorX: 0.5, anchorY: 0.08,
       tailTargetId: 'layer-prop', styleKey: 'narration'
     }),
     buildCallout('callout-bubble', {
       kind: 'bubble', text: '', speakerCharacterId: 'char-guide', anchorX: 0.62, anchorY: 0.18,
-      tailTargetId: 'char-guide', t: 0.5, durationSec: 2.5, styleKey: 'shout', dialogueId: '@intro', lineId: 'greet'
+      tailTargetId: 'char-guide', styleKey: 'shout', dialogueId: '@intro', lineId: 'greet'
     }),
     buildCallout('callout-thought', {
-      kind: 'thought', text: 'Is this the right way?', anchorX: 0.8, anchorY: 0.25,
-      tailTargetId: 'layer-prop', t: 3.0004, durationSec: 0.9996, fontRef: 'default', paletteRef: 'default'
+      kind: 'thought', text: 'A thought.', anchorX: 0.8, anchorY: 0.25,
+      tailTargetId: 'layer-prop', fontRef: 'default', paletteRef: 'default'
     })
   ]
   return p
 }
 
 describe('shot callouts export', () => {
-  it('maps callouts to ms timings, sorted keys, resolved text and tails', () => {
+  it('maps callouts in array order with order = index, sorted keys, resolved text and tails', () => {
     const p = pipelineWithCallouts()
     const rows = shotCalloutsForExport(p.storyboardShots[0], p, 'game-a')
     assert.deepEqual(rows.map((r) => r.id), ['callout-caption', 'callout-bubble', 'callout-thought'])
+    assert.deepEqual(rows.map((r) => r.order), [0, 1, 2], 'order equals array index')
     for (const row of rows) {
       const keys = Object.keys(row)
       assert.deepEqual(keys, [...keys].sort(), `keys sorted for ${row.id}`)
       assert.equal(JSON.stringify(row), canonicalJson(row), `already canonical: ${row.id}`)
+      assert.ok(!('startMs' in row) && !('durationMs' in row), 'no timing fields exported')
     }
     const [caption, bubble, thought] = rows
-    assert.equal(caption.startMs, 0)
-    assert.equal(caption.durationMs, 1250)
     assert.equal(caption.tailTargetId, undefined, 'caption tail not exported')
     assert.equal(caption.tailLayerId, undefined)
     assert.equal(bubble.text, 'Stay close.', 'linked line text used when text is empty')
@@ -63,11 +63,27 @@ describe('shot callouts export', () => {
     assert.equal(bubble.tailTargetKind, 'character')
     assert.equal(bubble.tailLayerId, 'layer-guide-top')
     assert.deepEqual(bubble.anchor, { x: 0.62, y: 0.18 })
-    assert.equal(thought.startMs, 3000)
-    assert.equal(thought.durationMs, 1000)
     assert.equal(thought.tailTargetKind, 'layer')
     assert.equal(thought.tailLayerId, 'layer-prop')
     assert.equal(thought.fontRef, 'default')
+  })
+
+  it('reorder and insert are reflected in exported order', () => {
+    const p = pipelineWithCallouts()
+    const shot = p.storyboardShots[0]
+    moveCalloutTo(shot.callouts!, 'callout-thought', 0)
+    insertCalloutAt(shot.callouts!, buildCallout('callout-extra', { text: 'Inserted.' }), 2)
+    const rows = shotCalloutsForExport(shot, p, 'game-a')
+    assert.deepEqual(rows.map((r) => r.id), ['callout-thought', 'callout-caption', 'callout-extra', 'callout-bubble'])
+    assert.deepEqual(rows.map((r) => r.order), [0, 1, 2, 3])
+  })
+
+  it('ignores legacy timing fields left on stored callouts', () => {
+    const p = pipelineWithCallouts()
+    Object.assign(p.storyboardShots[0].callouts![0], { t: 1, durationSec: 2, startMs: 1000, durationMs: 2000 })
+    const [first] = shotCalloutsForExport(p.storyboardShots[0], p, 'game-a')
+    assert.ok(!('t' in first) && !('durationSec' in first) && !('startMs' in first) && !('durationMs' in first))
+    assert.equal(first.order, 0)
   })
 
   it('returns [] for a shot without callouts (manifest omits the field)', () => {
@@ -75,15 +91,14 @@ describe('shot callouts export', () => {
     assert.deepEqual(shotCalloutsForExport(p.storyboardShots[0], p, 'game-a'), [])
   })
 
-  it('lints unresolved refs and timings with callout: checks', () => {
+  it('lints unresolved refs with callout: checks', () => {
     const p = pipelineWithCallouts()
     p.storyboardShots[0].callouts!.push(
-      { ...buildCallout('bad', { text: 'x', t: 3.5, durationSec: 1 }), speakerCharacterId: 'char-missing', tailTargetId: 'layer-gone', dialogueId: 'dlg-missing' }
+      { ...buildCallout('bad', { text: 'x' }), speakerCharacterId: 'char-missing', tailTargetId: 'layer-gone', dialogueId: 'dlg-missing' }
     )
     const result = { errors: [] as string[], warnings: [] as string[], checks: [] as any[] }
     lintShotCallouts(p, 'game-a', result)
     const bad = result.errors.filter((e) => e.includes('callouts.bad'))
-    assert.ok(bad.some((e) => e.includes('after shot duration 4s')), 'timing error')
     assert.ok(bad.some((e) => e.includes("Speaker character 'char-missing'")), 'speaker error')
     assert.ok(bad.some((e) => e.includes("Tail target 'layer-gone'")), 'tail error')
     assert.ok(bad.some((e) => e.includes("Dialogue 'dlg-missing'")), 'dialogue error')
@@ -115,6 +130,11 @@ describe('shot callouts export', () => {
       computeContentHash([...collectContentHashFileEntriesFromDir(m, FIXTURE_DIR), ...collectContentHashBlocks(m)])
     assert.equal(hashOf(manifest), EXPECTED_V31_CONTENT_HASH)
     assert.equal(hashOf(withCallouts), EXPECTED_V31_CONTENT_HASH)
+    const reordered = JSON.parse(JSON.stringify(withCallouts))
+    const list = reordered.storyboards[0].shots[0].callouts
+    list.reverse()
+    list.forEach((c: any, i: number) => (c.order = i))
+    assert.equal(hashOf(reordered), EXPECTED_V31_CONTENT_HASH, 'reordering callouts never changes the hash')
     assert.ok(!collectContentHashBlocks(withCallouts).some((b) => /storyboard|callout/i.test(b.rel)), 'no storyboards/callouts block')
   })
 })

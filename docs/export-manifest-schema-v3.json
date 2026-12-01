@@ -154,7 +154,7 @@
     },
     "storyboards": {
       "type": "array",
-      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. shots[].callouts[] (optional, omitted when empty) are comic dialog/narration callouts with canonical sorted keys; see EXPORT.md \"Shot callouts\". Storyboards (including audioTrack and callouts) are not a contentHash JSON block; see EXPORT.md.",
+      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. shots[].callouts[] (optional, omitted when empty) are untimed tap-to-advance comic callouts in read order: array order is the read order and each carries order equal to its index; keys are in canonical sorted order; see EXPORT.md \"Shot callouts\". Storyboards (including audioTrack and callouts) are not a contentHash JSON block; see EXPORT.md.",
       "items": {
         "type": "object",
         "properties": {
@@ -167,13 +167,12 @@
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "description": "Comic callout: speech bubble, caption box, or thought bubble. Active on [startMs, startMs + durationMs). Keys are emitted in canonical (sorted) order; optional keys are omitted when unset.",
+                    "description": "Tap-to-advance comic callout: speech bubble, caption box, or thought bubble. Untimed: array order is the read order and order equals the array index. Keys are emitted in canonical (sorted) order; optional keys are omitted when unset.",
                     "required": [
                       "anchor",
-                      "durationMs",
                       "id",
                       "kind",
-                      "startMs",
+                      "order",
                       "text"
                     ],
                     "properties": {
@@ -201,11 +200,6 @@
                         "type": "string",
                         "description": "dialogues[].id when the callout is linked to a dialogue record."
                       },
-                      "durationMs": {
-                        "type": "integer",
-                        "exclusiveMinimum": 0,
-                        "description": "Duration in milliseconds; startMs + durationMs <= shot duration."
-                      },
                       "fontRef": {
                         "type": "string",
                         "description": "Font id, Game Definition theme slot id, or \"default\"."
@@ -225,6 +219,11 @@
                         "type": "string",
                         "description": "dialogues[].nodes[].id within dialogueId."
                       },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "0-based read order. Always equals this callout's index in callouts[]."
+                      },
                       "paletteRef": {
                         "type": "string",
                         "description": "Palette id, Game Definition theme slot id, or \"default\"."
@@ -232,10 +231,6 @@
                       "speakerCharacterId": {
                         "type": "string",
                         "description": "characters[].id of the speaker/thinker."
-                      },
-                      "startMs": {
-                        "type": "integer",
-                        "minimum": 0
                       },
                       "styleKey": {
                         "type": "string",

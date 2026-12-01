@@ -102,33 +102,60 @@ expect_fail() {
 }
 
 echo "----------------------------------------"
-echo "CLI: forge shot callout add|list|show|update|remove"
+echo "CLI: forge shot callout add|list|show|move|update|remove (read order)"
 echo "----------------------------------------"
+order() { $CLI shot callout list --shot shot-a | jget '",".join(c["id"] for c in d)'; }
+kinds() { $CLI shot callout list --shot shot-a | jget '",".join(c["kind"] for c in d)'; }
+
 OUT=$($CLI shot callout add --shot shot-a --kind bubble --speaker char-guide --x 0.62 --y 0.18 \
-  --tail char-guide --start 0.5 --duration 2.5 --style shout --dialogue @intro --line greet)
+  --tail char-guide --style shout --dialogue @intro --line greet)
 BUBBLE=$(printf '%s' "$OUT" | jget 'd["callout"]["id"]')
 [ "$(printf '%s' "$OUT" | jget 'd["callout"]["dialogueId"]')" = "dlg-intro" ] || fail "dialogue key not stored as id"
+[ "$(printf '%s' "$OUT" | jget 'd["index"]')" = "0" ] || fail "first add is index 0"
 [ "$(printf '%s' "$OUT" | jget 'len(d["warnings"])')" = "0" ] || fail "unexpected warnings"
+printf '%s' "$OUT" | jget '"t" in d["callout"] or "durationSec" in d["callout"]' | grep -q False || fail "timing fields present"
 pass "add bubble linked to dialogue line ($BUBBLE)"
 
-OUT=$($CLI shot callout add --shot shot-a --kind caption --text "Meanwhile, across town." --x 0.5 --y 0.08 \
-  --start-ms 0 --duration-ms 1250 --tail layer-hero)
+OUT=$($CLI shot callout add --shot shot-a --kind caption --text "Narration box." --x 0.5 --y 0.08 --tail layer-hero)
 CAPTION=$(printf '%s' "$OUT" | jget 'd["callout"]["id"]')
 printf '%s' "$OUT" | jget 'd["warnings"][0]' | grep -q "Caption boxes draw no tail" || fail "caption tail warning missing"
-pass "add caption (ms options) with tail warning"
+[ "$(printf '%s' "$OUT" | jget 'd["index"]')" = "1" ] || fail "append goes last"
+pass "add caption appends (tail warning)"
 
-OUT=$($CLI shot callout add --shot shot-a --kind thought --text "Is this the right way?" --x 0.8 --y 0.25 \
-  --tail layer-hero --start 3 --duration 1)
+OUT=$($CLI shot callout add --shot shot-a --kind thought --text "A thought." --x 0.8 --y 0.25 --tail layer-hero --index 0)
 THOUGHT=$(printf '%s' "$OUT" | jget 'd["callout"]["id"]')
-pass "add thought"
+[ "$(printf '%s' "$OUT" | jget 'd["index"]')" = "0" ] || fail "insert index 0"
+[ "$(order)" = "$THOUGHT,$BUBBLE,$CAPTION" ] || fail "insert at 0 order: $(order)"
+pass "add --index 0 inserts at the front"
 
-[ "$($CLI shot callout list --shot shot-a | jget '",".join(c["kind"] for c in d)')" = "caption,bubble,thought" ] \
-  || fail "list not sorted by start"
-node out/cli/forge.js shot callout list --shot shot-a | grep -q "bubble" || fail "human list"
+OUT=$($CLI shot callout add --shot shot-a --text "Middle." --index 2)
+MIDDLE=$(printf '%s' "$OUT" | jget 'd["callout"]["id"]')
+[ "$(order)" = "$THOUGHT,$BUBBLE,$MIDDLE,$CAPTION" ] || fail "insert at 2 order"
+OUT=$($CLI shot callout add --shot shot-a --text "Past the end." --index 99)
+[ "$(printf '%s' "$OUT" | jget 'd["index"]')" = "4" ] || fail "index past end appends"
+LAST=$(printf '%s' "$OUT" | jget 'd["callout"]["id"]')
+pass "insert at 2, index past the end appends"
+
+$CLI shot callout list --shot shot-a | jget '",".join(str(c["order"]) for c in d)' | grep -q "0,1,2,3,4" || fail "list order field"
+node out/cli/forge.js shot callout list --shot shot-a | grep -q "#0" || fail "human list shows order"
 [ "$($CLI shot callout show --id "$THOUGHT" | jget 'd["shotId"]')" = "shot-a" ] || fail "show"
-pass "list (sorted) and show"
+[ "$($CLI shot callout show --id "$MIDDLE" | jget 'd["order"]')" = "2" ] || fail "show order"
+pass "list returns read order with order; show"
 
-expect_fail "end past shot" "after shot duration 4s" $CLI shot callout add --shot shot-a --text x --start 3.5 --duration 1
+OUT=$($CLI shot callout move --id "$LAST" --to 0)
+[ "$(printf '%s' "$OUT" | jget 'd["index"]')" = "0" ] || fail "move result index"
+[ "$(order)" = "$LAST,$THOUGHT,$BUBBLE,$MIDDLE,$CAPTION" ] || fail "move to 0 order"
+$CLI shot callout move --id "$LAST" --to 99 >/dev/null
+[ "$(order)" = "$THOUGHT,$BUBBLE,$MIDDLE,$CAPTION,$LAST" ] || fail "move clamps to last"
+$CLI shot callout move --id "$MIDDLE" --to 1 >/dev/null
+[ "$(order)" = "$THOUGHT,$MIDDLE,$BUBBLE,$CAPTION,$LAST" ] || fail "move to 1 order"
+pass "move to front, past end (clamped), and middle"
+
+expect_fail "move unknown id" "Callout not found" $CLI shot callout move --id nope --to 0
+expect_fail "move negative" "whole number" $CLI shot callout move --id "$LAST" --to -1
+expect_fail "add bad index" "whole number" $CLI shot callout add --shot shot-a --text x --index abc
+expect_fail "start flag removed" "unknown option" $CLI shot callout add --shot shot-a --text x --start 1
+expect_fail "duration flag removed" "unknown option" $CLI shot callout add --shot shot-a --text x --duration 1
 expect_fail "cross-game speaker" "char-other" $CLI shot callout add --shot shot-a --text x --speaker char-other
 expect_fail "unknown tail" "Tail target 'nope'" $CLI shot callout add --shot shot-a --text x --tail nope
 expect_fail "line without dialogue" "lineId requires dialogueId" $CLI shot callout add --shot shot-a --text x --line greet
@@ -137,51 +164,69 @@ expect_fail "empty text" "Callout text is required" $CLI shot callout add --shot
 expect_fail "anchor range" "anchor x must be in" $CLI shot callout add --shot shot-a --text x --x 1.5
 expect_fail "bad kind" "bubble, caption, thought" $CLI shot callout add --shot shot-a --text x --kind shout
 expect_fail "empty update" "at least one field" $CLI shot callout update --id "$THOUGHT"
+[ "$(order)" = "$THOUGHT,$MIDDLE,$BUBBLE,$CAPTION,$LAST" ] || fail "refused writes changed order"
 
 OUT=$($CLI shot callout update --id "$BUBBLE" --line reply)
 printf '%s' "$OUT" | jget 'd["warnings"][0]' | grep -q "differs from dialogue line speaker" || fail "speaker mismatch warning"
 $CLI shot callout update --id "$BUBBLE" --line greet --text "" >/dev/null
-OUT=$($CLI shot callout update --id "$THOUGHT" --style "" --start 2.5)
+OUT=$($CLI shot callout update --id "$THOUGHT" --style "" --x 0.3)
 [ "$(printf '%s' "$OUT" | jget 'd["callout"].get("styleKey")')" = "None" ] || fail "style clear"
-[ "$(printf '%s' "$OUT" | jget 'd["callout"]["t"]')" = "2.5" ] || fail "start update"
-pass "update: retarget line (warning), clear field, move start"
+[ "$(printf '%s' "$OUT" | jget 'd["callout"]["anchor"]["x"]')" = "0.3" ] || fail "anchor update"
+[ "$(order)" = "$THOUGHT,$MIDDLE,$BUBBLE,$CAPTION,$LAST" ] || fail "update must not reorder"
+pass "update: retarget line (warning), clear field, move anchor; order unchanged"
 
-expect_fail "shot shrink" "a callout ends at" $CLI shot update --id shot-a --duration 3
-pass "shrink guard"
+$CLI shot update --id shot-a --duration 1 >/dev/null || fail "callouts must not block shrinking the shot"
+$CLI shot update --id shot-a --duration 4 >/dev/null
+pass "no shrink guard for callouts"
 
 expect_fail "dialogue remove guard" "shot callout" $CLI dialogue remove @intro --game game-a
 
 echo "----------------------------------------"
-echo "Export 3.1: storyboards[].shots[].callouts[]"
+echo "Legacy timing fields are tolerated"
+echo "----------------------------------------"
+python3 - <<'PY'
+import json, os
+path = os.path.join(os.environ["FORGE_DATA_DIR"], "studio.json")
+d = json.load(open(path))
+shot = d["assetPipeline"]["storyboardShots"][0]
+shot["callouts"][0].update({"t": 1.0, "durationSec": 2.0, "startMs": 1000, "durationMs": 2000})
+json.dump(d, open(path, "w"), indent=2)
+PY
+$CLI shot callout list --shot shot-a | jget 'any(k in c for c in d for k in ("t","durationSec","startMs","durationMs"))' | grep -q False || fail "legacy timing not stripped on load"
+pass "legacy timing fields stripped on load"
+
+echo "----------------------------------------"
+echo "Export 3.1: storyboards[].shots[].callouts[] (order = index)"
 echo "----------------------------------------"
 EXPORT_DIR="$TEST_DIR/export"
 node out/cli/forge.js --data-dir "$TEST_DIR" export game-a --manifest-version 3 --target "$EXPORT_DIR" >/dev/null
-python3 - "$EXPORT_DIR/manifest.json" "$BUBBLE" <<'PY'
+python3 - "$EXPORT_DIR/manifest.json" "$THOUGHT,$MIDDLE,$BUBBLE,$CAPTION,$LAST" <<'PY'
 import json, sys
-m = json.load(open(sys.argv[1])); bubble_id = sys.argv[2]
+m = json.load(open(sys.argv[1])); want = sys.argv[2].split(",")
 assert m["schemaVersion"] == 3 and m["schemaMinor"] == 1, (m["schemaVersion"], m["schemaMinor"])
 errs = [e for e in (m.get("validation") or {}).get("errors") or [] if "callout" in e]
 assert not errs, errs
-shot = m["storyboards"][0]["shots"][0]
-cs = shot["callouts"]
-assert [c["kind"] for c in cs] == ["caption", "bubble", "thought"], cs
+cs = m["storyboards"][0]["shots"][0]["callouts"]
+assert [c["id"] for c in cs] == want, [c["id"] for c in cs]
+assert [c["order"] for c in cs] == list(range(len(cs))), [c["order"] for c in cs]
 for c in cs:
   assert list(c.keys()) == sorted(c.keys()), c
-caption, bubble, thought = cs
-assert caption["startMs"] == 0 and caption["durationMs"] == 1250 and "tailTargetId" not in caption
-assert bubble["id"] == bubble_id and bubble["text"] == "Stay close." and bubble["dialogueId"] == "dlg-intro"
-assert bubble["lineId"] == "greet" and bubble["tailTargetKind"] == "character" and bubble["tailLayerId"] == "layer-guide"
-assert thought["startMs"] == 2500 and thought["durationMs"] == 1000 and thought["tailLayerId"] == "layer-hero"
-assert "styleKey" not in thought
+  assert not ({"startMs", "durationMs", "t", "durationSec"} & set(c)), c
+by = {c["id"]: c for c in cs}
+b = by[want[2]]
+assert b["text"] == "Stay close." and b["dialogueId"] == "dlg-intro" and b["lineId"] == "greet"
+assert b["tailTargetKind"] == "character" and b["tailLayerId"] == "layer-guide"
+assert "tailTargetId" not in by[want[3]], "caption has no tail"
+assert by[want[0]]["tailLayerId"] == "layer-hero"
 print("manifest callouts ok")
 PY
-pass "export emits callouts (schemaMinor 1, canonical keys)"
+pass "export emits callouts in read order (schemaMinor 1, order = index, canonical keys)"
 
 $CLI layer remove --shot shot-a --id layer-hero >/dev/null
 [ "$($CLI shot callout show --id "$THOUGHT" | jget 'd["callout"].get("tailTargetId")')" = "None" ] || fail "tail not cleared"
 pass "layer removal clears dangling tail"
 
-for id in "$BUBBLE" "$CAPTION" "$THOUGHT"; do $CLI shot callout remove --id "$id" >/dev/null; done
+for id in "$BUBBLE" "$CAPTION" "$THOUGHT" "$MIDDLE" "$LAST"; do $CLI shot callout remove --id "$id" >/dev/null; done
 [ "$($CLI shot callout list --shot shot-a | jget 'len(d)')" = "0" ] || fail "remove"
 node out/cli/forge.js --data-dir "$TEST_DIR" export game-a --manifest-version 3 --target "$EXPORT_DIR" >/dev/null
 python3 -c "import json,sys; s=json.load(open(sys.argv[1]))['storyboards'][0]['shots'][0]; assert 'callouts' not in s, s" "$EXPORT_DIR/manifest.json"

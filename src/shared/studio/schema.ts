@@ -134,6 +134,15 @@ export function normalizeStudioInMemory(studio: StudioFile): StudioFile {
     if (!shot.audioTrack) shot.audioTrack = []
     if (!shot.eventCues) shot.eventCues = []
     if (!shot.backgroundKeys) shot.backgroundKeys = []
+    // Callouts are untimed (array order = read order). Strip legacy timing fields.
+    if (shot.callouts) {
+      for (const callout of shot.callouts as unknown as Array<Record<string, unknown>>) {
+        delete callout.t
+        delete callout.durationSec
+        delete callout.startMs
+        delete callout.durationMs
+      }
+    }
   }
 
   return studio

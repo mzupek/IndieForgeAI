@@ -795,8 +795,8 @@ export interface StoryboardShot {
 
   /**
    * Comic-style dialog/narration callouts (speech bubble, caption box, thought
-   * bubble) drawn over the stage for a time range. Distinct from P2 text layers:
-   * callouts carry a speaker, a tail target, timing, and an optional dialogue line link.
+   * bubble) shown one at a time, in array order, advanced by a tap. Distinct from
+   * P2 text layers: callouts carry a speaker, a tail target, and an optional dialogue line link.
    */
   callouts?: ShotCallout[]
   
@@ -821,8 +821,9 @@ export interface ShotEventCue {
 export type ShotCalloutKind = 'bubble' | 'caption' | 'thought'
 
 /**
- * One comic callout on a shot. Times are studio seconds (export converts to ms).
- * Active on the half-open range `[t, t + durationSec)`.
+ * One tap-to-advance comic callout on a shot. There is no timing: the order of
+ * `shot.callouts` is the read order (index 0 is read first), and the runtime
+ * advances one callout per tap. Export emits `order` equal to the array index.
  */
 export interface ShotCallout {
   id: string
@@ -835,10 +836,6 @@ export interface ShotCallout {
   anchor: { x: number; y: number }
   /** Optional tail target: a layer id on this shot, or a character id with a layer on this shot. */
   tailTargetId?: string
-  /** Start time in seconds on the shot */
-  t: number
-  /** Duration in seconds (> 0); must end within the shot */
-  durationSec: number
   /** Free-form style key for the runtime (e.g. "shout", "whisper"). */
   styleKey?: string
   /** Font reference (Font id, Game Definition theme slot id, or "default") */

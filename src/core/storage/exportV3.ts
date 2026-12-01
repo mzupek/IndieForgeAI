@@ -49,8 +49,7 @@ import {
   calloutDisplayText,
   calloutIssues,
   findCalloutDialogue,
-  resolveCalloutTail,
-  sortCallouts
+  resolveCalloutTail
 } from '../../shared/storyboard/callouts'
 
 export const KNOWN_EFFECT_KEYS = [
@@ -1220,9 +1219,9 @@ export function shotAudioTrackForExport(
 }
 
 /**
- * Map a shot's studio callouts to `storyboards[].shots[].callouts[]`:
- * millisecond timings, resolved display text and tail layer, keys in canonical
- * (sorted) order. Captions carry no tail fields.
+ * Map a shot's studio callouts to `storyboards[].shots[].callouts[]` in read
+ * order (the array order): `order` equals the array index, display text and tail
+ * layer are resolved, keys are in canonical (sorted) order. Captions carry no tail fields.
  */
 export function shotCalloutsForExport(
   shot: StoryboardShot,
@@ -1230,21 +1229,20 @@ export function shotCalloutsForExport(
   gameId: string
 ): ExportManifestCallout[] {
   const rows: ExportManifestCallout[] = []
-  for (const callout of sortCallouts([...(shot.callouts || [])])) {
+  for (const [index, callout] of (shot.callouts || []).entries()) {
     const dialogueId = callout.dialogueId
       ? findCalloutDialogue(pipeline, gameId, callout.dialogueId)?.id || callout.dialogueId
       : undefined
     const row: Record<string, unknown> = {
       anchor: { x: callout.anchor.x, y: callout.anchor.y },
       dialogueId,
-      durationMs: secToMs(callout.durationSec),
       fontRef: callout.fontRef,
       id: callout.id,
       kind: callout.kind,
       lineId: dialogueId ? callout.lineId : undefined,
+      order: index,
       paletteRef: callout.paletteRef,
       speakerCharacterId: callout.speakerCharacterId,
-      startMs: secToMs(callout.t),
       styleKey: callout.styleKey,
       text: calloutDisplayText(callout, pipeline, gameId)
     }
@@ -1265,7 +1263,7 @@ export function shotCalloutsForExport(
   return rows
 }
 
-/** Export lint for shot callouts: refs resolve, timings within the shot. */
+/** Export lint for shot callouts: refs resolve and fields are valid. */
 export function lintShotCallouts(pipeline: AssetPipelineProject, gameId: string, result: V3ValidationResult): void {
   eachShotOfGame(pipeline, gameId, (shot) => {
     for (const callout of shot.callouts || []) {

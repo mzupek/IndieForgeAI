@@ -145,27 +145,28 @@ export type ExportManifestCalloutKind = 'bubble' | 'caption' | 'thought'
 
 /**
  * One comic callout in `storyboards[].shots[].callouts[]` (speech bubble,
- * caption box or thought bubble). Keys are emitted in canonical (sorted) order.
- * Active on the half-open range `[startMs, startMs + durationMs)`.
+ * caption box or thought bubble). Callouts are untimed and tap-to-advance:
+ * array order is the read order and `order` equals the array index.
+ * Keys are emitted in canonical (sorted) order.
  */
 export interface ExportManifestCallout {
   /** Box center in normalized stage space [0,1] (x right, y down). */
   anchor: { x: number; y: number }
   /** `dialogues[].id` when linked. */
   dialogueId?: string
-  durationMs: number
   fontRef?: string
   id: string
   kind: ExportManifestCalloutKind
   /** `dialogues[].nodes[].id` when linked (requires dialogueId). */
   lineId?: string
+  /** 0-based read order. Always equals this callout's index in `callouts[]`. */
+  order: number
   paletteRef?: string
   /** `characters[].id` of the speaker/thinker. */
   speakerCharacterId?: string
-  startMs: number
   /** Free-form runtime style key (e.g. "shout"). */
   styleKey?: string
-  /** Layer the tail points at (resolved; same as tailTargetId when kind is layer). Omitted for captions. */
+  /** Layer the tail points at (resolved). Omitted for captions. */
   tailLayerId?: string
   /** Authored tail target id: a shot layer id or a character id. Omitted for captions. */
   tailTargetId?: string
@@ -204,7 +205,7 @@ export interface ExportManifestShot {
   clipTrack?: ExportManifestClipBlock[]
   /** Studio shot audio, mapped to audioAssetId + millisecond timings. Omitted when empty. */
   audioTrack?: ExportManifestAudioBlock[]
-  /** Comic dialog/narration callouts. Omitted when empty. Not part of contentHash. */
+  /** Comic tap-to-advance callouts in read order. Omitted when empty. Not part of contentHash. */
   callouts?: ExportManifestCallout[]
   notes?: string
   thumbnail?: string

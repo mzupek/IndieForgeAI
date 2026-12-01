@@ -59,8 +59,10 @@ import {
   ensureShotCallouts,
   findCallout,
   findCalloutDialogue,
+  insertCalloutAt,
+  moveCalloutTo,
+  parseCalloutIndex,
   resolveCalloutTail,
-  sortCallouts,
   validateCallout,
   type CalloutInput
 } from '../../shared/storyboard/callouts'
@@ -1203,19 +1205,22 @@ function normalizeCalloutDialogueRef(
 export async function addShotCallout(
   shotId: string,
   input: CalloutInput,
-  dataDirOverride?: string
-): Promise<{ callout: ShotCallout; warnings: string[] }> {
+  dataDirOverride?: string,
+  /** 0-based insert position; omitted appends. Clamped to the list length. */
+  index?: number | string
+): Promise<{ callout: ShotCallout; index: number; warnings: string[] }> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const shot = pipeline.storyboardShots.find((s) => s.id === shotId)
   if (!shot) throw new Error(`Shot not found: ${shotId}`)
   const callout = buildCallout(randomUUID(), input)
   normalizeCalloutDialogueRef(callout, pipeline, shotId)
   const { warnings } = validateCallout(callout, pipeline, shot)
-  ensureShotCallouts(shot).push(callout)
-  sortCallouts(shot.callouts!)
+  const list = ensureShotCallouts(shot)
+  const at = index === undefined ? list.length : parseCalloutIndex(index, list.length, true)
+  insertCalloutAt(list, callout, at)
   shot.updatedAt = new Date().toISOString()
   await updateAssetPipeline(pipeline, dataDirOverride)
-  return { callout, warnings }
+  return { callout, index: at, warnings }
 }
 
 export async function listShotCallouts(
@@ -1224,7 +1229,7 @@ export async function listShotCallouts(
 ): Promise<ShotCallout[]> {
   const shot = await getShot(shotId, dataDirOverride)
   if (!shot) throw new Error(`Shot not found: ${shotId}`)
-  return sortCallouts([...(shot.callouts || [])])
+  return [...(shot.callouts || [])]
 }
 
 export async function getShotCallout(
@@ -1248,10 +1253,27 @@ export async function updateShotCallout(
   const next = buildCallout(calloutId, patch, found.callout)
   normalizeCalloutDialogueRef(next, pipeline, found.shot.id)
   const { warnings } = validateCallout(next, pipeline, found.shot)
-  found.shot.callouts = sortCallouts((found.shot.callouts || []).map((c) => (c.id === calloutId ? next : c)))
+  found.shot.callouts = (found.shot.callouts || []).map((c) => (c.id === calloutId ? next : c))
   found.shot.updatedAt = new Date().toISOString()
   await updateAssetPipeline(pipeline, dataDirOverride)
   return { callout: next, warnings }
+}
+
+/** Move a callout to a 0-based position in the read order (clamped to the last index). */
+export async function moveShotCallout(
+  calloutId: string,
+  toIndex: number | string,
+  dataDirOverride?: string
+): Promise<{ callout: ShotCallout; index: number; callouts: ShotCallout[] }> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  const found = findCallout(pipeline, calloutId)
+  if (!found) throw new Error(`Callout not found: ${calloutId}`)
+  const list = found.shot.callouts || []
+  const to = parseCalloutIndex(toIndex, list.length, false)
+  moveCalloutTo(list, calloutId, to)
+  found.shot.updatedAt = new Date().toISOString()
+  await updateAssetPipeline(pipeline, dataDirOverride)
+  return { callout: found.callout, index: to, callouts: [...list] }
 }
 
 export async function removeShotCallout(

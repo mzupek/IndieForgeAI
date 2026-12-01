@@ -318,7 +318,7 @@ The manifest now includes an optional `storyboards` array containing complete sh
 - **Effects track**: Effect markers with timing, preset references or inline definitions, optional clip moment bindings
 - **Clip track** (optional): timed clip blocks with start, duration, source in/out, role, and resolved `clipFile`. This is authoring/export **data** in IndieForge. Engine importers are not updated here; do not assume Unity/Godot playback parity.
 - **Audio track** (optional): see **Shot `audioTrack`** below. Mapped from the studio shot `audioTrack` so runtime cues can be built from `manifest.json` `storyboards[]`.
-- **Callouts** (optional): comic dialog/narration callouts (speech bubble, caption box, thought bubble); see **Shot callouts** below.
+- **Callouts** (optional): untimed, tap-to-advance comic dialog/narration callouts (speech bubble, caption box, thought bubble) in read order; see **Shot callouts** below.
 
 **Example storyboard entry:**
 
@@ -471,56 +471,66 @@ Example block:
 
 ### Shot callouts
 
-`storyboards[].shots[].callouts` is omitted when the shot has no callouts (the same rule as `audioTrack`). Otherwise it is an array of comic-style callouts mapped from the studio `ShotCallout` (times in seconds) and sorted by `startMs`, then `id`. Keys inside each callout are emitted in **canonical (sorted) order**, and unset optional keys are omitted, so the objects are already in `canonicalJson` form. `schemaMinor` stays `1`: the field is additive and older importers ignore it.
+`storyboards[].shots[].callouts` is omitted when the shot has no callouts (the same rule as `audioTrack`). Otherwise it is an array of comic-style callouts mapped from the studio `ShotCallout`. Callouts are **untimed and tap-to-advance**: there is no start, duration or advance field. **The array order is the read order**, and every callout carries a 0-based `order` that always equals its index in the array. Keys inside each callout are emitted in **canonical (sorted) order**, and unset optional keys are omitted, so the objects are already in `canonicalJson` form. `schemaMinor` stays `1`: the field is additive and older importers ignore it.
 
-A callout is active on the half-open range `[startMs, startMs + durationMs)`. Callouts are distinct from P2 text layers: they carry a speaker, a tail, timing and an optional dialogue line link.
+A runtime shows one callout at a time starting at `order` 0 and advances to the next on each tap. Callouts are distinct from P2 text layers: they carry a speaker, a tail and an optional dialogue line link.
 
 | Export field | Studio source | Notes |
 | --- | --- | --- |
 | `anchor` | `anchor` `{ x, y }` | Box center in normalized stage space `[0,1]`, x right, y down (same space as layer `x`/`y`). |
 | `dialogueId` | `dialogueId` | Optional. A `dialogues[].id` in the same game (CLI `--dialogue` may take a key; the studio stores the id). |
-| `durationMs` | `durationSec` | Milliseconds (`Math.round(durationSec * 1000)`), > 0. `startMs + durationMs` never exceeds the shot. |
 | `fontRef` | `fontRef` | Optional. Font id, Game Definition theme slot id, or `default` (same rules as text layers). |
 | `id` | `id` | Callout identity. |
 | `kind` | `kind` | `bubble` (speech balloon with tail), `caption` (narration box, no tail) or `thought` (cloud with dotted tail). |
 | `lineId` | `lineId` | Optional. `dialogues[].nodes[].id` inside `dialogueId`. Never emitted without `dialogueId`. |
+| `order` | array position | 0-based read order; always equals the index in `callouts[]`. |
 | `paletteRef` | `paletteRef` | Optional. Palette id, Game Definition theme slot id, or `default`. |
 | `speakerCharacterId` | `speakerCharacterId` | Optional. A `characters[].id` in the same game. |
-| `startMs` | `t` | Shot start time, milliseconds. |
 | `styleKey` | `styleKey` | Optional free-form runtime style key (for example `shout`, `whisper`). Forge does not interpret it. |
 | `tailLayerId` | resolved | Optional. The shot layer the tail points at: `tailTargetId` itself when it is a layer, or the top-most (highest `zOrder`) layer of that character. |
 | `tailTargetId` | `tailTargetId` | Optional. The authored target: a layer id on this shot or a character id with a layer on this shot. |
 | `tailTargetKind` | resolved | `layer` or `character`. The three tail fields are emitted together, and never for `caption`. |
 | `text` | `text` | Display text: the authored text, else the linked dialogue line's text. |
 
+An earlier build exported `startMs` and `durationMs`. They no longer exist. Studio data that still carries timing fields is loaded safely: the fields are ignored and not exported.
+
 Export lint (`callout:` checks, using the same error/warning rules as `forge shot callout`):
 
-- **Errors** (block export): unknown `kind`; anchor outside `[0,1]`; start < 0; duration <= 0; a callout ending after the shot; a speaker that is not a character in the game; a tail target that is not a layer on the shot and not a character with a layer on the shot; a dialogue not in the game; `lineId` without `dialogueId`, or one that is not a node of that dialogue; empty text with no linked line text; an unresolved `fontRef`/`paletteRef`.
+- **Errors** (block export): unknown `kind`; anchor outside `[0,1]`; a speaker that is not a character in the game; a tail target that is not a layer on the shot and not a character with a layer on the shot; a dialogue not in the game; `lineId` without `dialogueId`, or one that is not a node of that dialogue; empty text with no linked line text; an unresolved `fontRef`/`paletteRef`.
 - **Warnings**: a tail on a `caption` (ignored and not exported); a speaker that differs from the linked dialogue line's speaker.
 
-Example (a bubble linked to a dialogue line, tail on a character's layer):
+Example (two callouts, neutral fixture text; the second is a bubble linked to a dialogue line with its tail on a character's layer):
 
 ```json
-{
-  "anchor": { "x": 0.62, "y": 0.18 },
-  "dialogueId": "dlg-intro",
-  "durationMs": 2500,
-  "id": "callout-1",
-  "kind": "bubble",
-  "lineId": "greet",
-  "speakerCharacterId": "char-guide",
-  "startMs": 500,
-  "styleKey": "shout",
-  "tailLayerId": "layer-guide",
-  "tailTargetId": "char-guide",
-  "tailTargetKind": "character",
-  "text": "Stay close."
-}
+[
+  {
+    "anchor": { "x": 0.5, "y": 0.08 },
+    "id": "callout-caption",
+    "kind": "caption",
+    "order": 0,
+    "styleKey": "narration",
+    "text": "Narration box."
+  },
+  {
+    "anchor": { "x": 0.62, "y": 0.18 },
+    "dialogueId": "dlg-intro",
+    "id": "callout-bubble",
+    "kind": "bubble",
+    "lineId": "greet",
+    "order": 1,
+    "speakerCharacterId": "char-guide",
+    "styleKey": "shout",
+    "tailLayerId": "layer-guide-top",
+    "tailTargetId": "char-guide",
+    "tailTargetKind": "character",
+    "text": "Stay close."
+  }
+]
 ```
 
-What a runtime needs to render one: draw the box at `anchor` (stage-normalized), choose the shape by `kind`, take font and color from `fontRef`/`paletteRef` (or the runtime's own style for `styleKey`), aim the tail at the current screen position of `tailLayerId`, and show it while the shot time is in `[startMs, startMs + durationMs)`.
+What a runtime needs to render them: show `callouts[0]`, draw its box at `anchor` (stage-normalized) shaped by `kind`, take font and color from `fontRef`/`paletteRef` (or the runtime's own style for `styleKey`), aim the tail at the current screen position of `tailLayerId`, and on each tap replace it with the callout whose `order` is one higher; after the last, the sequence ends.
 
-`contentHash` does **not** include callouts: there is no `storyboards` or `callouts` JSON block, and callouts reference no files. Adding or editing callouts changes `manifest.json` but not `contentHash`.
+`contentHash` does **not** include callouts: there is no `storyboards` or `callouts` JSON block, and callouts reference no files. Adding, editing or reordering callouts changes `manifest.json` but not `contentHash`.
 
 ### Engine Integration (v2)
 

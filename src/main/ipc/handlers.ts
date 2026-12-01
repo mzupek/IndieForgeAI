@@ -125,6 +125,7 @@ import {
   listShotCallouts,
   getShotCallout,
   updateShotCallout,
+  moveShotCallout,
   removeShotCallout,
   addShotBackgroundKey,
   listShotBackgroundKeys,
@@ -1240,8 +1241,8 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(
     IPC_CHANNELS.SHOT_CALLOUT_ADD,
-    async (_e, projectId: string, shotId: string, input: any) => {
-      await addShotCallout(shotId, input)
+    async (_e, projectId: string, shotId: string, input: any, index?: number) => {
+      await addShotCallout(shotId, input, undefined, index)
       return await loadProject(projectId)
     }
   )
@@ -1258,6 +1259,14 @@ export function registerIpcHandlers(): void {
     IPC_CHANNELS.SHOT_CALLOUT_UPDATE,
     async (_e, projectId: string, calloutId: string, updates: any) => {
       await updateShotCallout(calloutId, updates)
+      return await loadProject(projectId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.SHOT_CALLOUT_MOVE,
+    async (_e, projectId: string, calloutId: string, toIndex: number) => {
+      await moveShotCallout(calloutId, toIndex)
       return await loadProject(projectId)
     }
   )

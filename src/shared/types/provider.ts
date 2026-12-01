@@ -648,8 +648,11 @@ export interface IndieForgeAPI {
     addShotCallout: (
       projectId: string,
       shotId: string,
-      input: ShotCalloutIpcInput
+      input: ShotCalloutIpcInput,
+      /** 0-based insert position; omit to append. */
+      index?: number
     ) => Promise<any>
+    moveShotCallout: (projectId: string, calloutId: string, toIndex: number) => Promise<any>
     listShotCallouts: (shotId: string) => Promise<any[]>
     getShotCallout: (calloutId: string) => Promise<any>
     updateShotCallout: (
@@ -962,8 +965,6 @@ export interface ShotCalloutIpcInput {
   anchorX?: number
   anchorY?: number
   tailTargetId?: string | null
-  t?: number
-  durationSec?: number
   styleKey?: string | null
   fontRef?: string | null
   paletteRef?: string | null

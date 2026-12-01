@@ -1,7 +1,8 @@
 /**
  * Comic-style shot callouts (shot.callouts): speech bubbles, caption boxes and
- * thought bubbles with speaker, anchor, tail target, timing and an optional
- * dialogue line link. Shared by storage, CLI, IPC, export and the renderer
+ * thought bubbles with speaker, anchor, tail target and an optional dialogue
+ * line link. Callouts are untimed and tap-to-advance: the order of the array is
+ * the read order. Shared by storage, CLI, IPC, export and the renderer
  * (no Node APIs). Game-agnostic.
  */
 
@@ -18,11 +19,8 @@ import { errorIssue, warningIssue, type ContentIssue } from '../worldContent/iss
 import { findRecord } from '../story/conditions'
 import { speakerCharacter } from '../story/dialogue'
 import { getShotGameId, resolveTextStyle } from './layerValidation'
-import { TIMED_KEY_TIME_EPS } from './timedKeys'
 
 export const CALLOUT_KINDS: readonly ShotCalloutKind[] = ['bubble', 'caption', 'thought']
-export const CALLOUT_TIME_EPS = TIMED_KEY_TIME_EPS
-export const DEFAULT_CALLOUT_DURATION_SEC = 2
 export const DEFAULT_CALLOUT_ANCHOR = { x: 0.5, y: 0.2 }
 
 export type CalloutTailKind = 'layer' | 'character'
@@ -34,8 +32,6 @@ export interface CalloutInput {
   anchorX?: number | string
   anchorY?: number | string
   tailTargetId?: string | null
-  t?: number | string
-  durationSec?: number | string
   styleKey?: string | null
   fontRef?: string | null
   paletteRef?: string | null
@@ -48,17 +44,52 @@ export function ensureShotCallouts(shot: StoryboardShot): ShotCallout[] {
   return shot.callouts
 }
 
-export function sortCallouts(callouts: ShotCallout[]): ShotCallout[] {
-  return callouts.sort((a, b) => a.t - b.t || a.id.localeCompare(b.id))
+/** Callouts in read order (the array order). Returns a copy. */
+export function orderedCallouts(shot: Pick<StoryboardShot, 'callouts'>): ShotCallout[] {
+  return [...(shot.callouts || [])]
 }
 
-export function calloutEnd(callout: Pick<ShotCallout, 't' | 'durationSec'>): number {
-  return callout.t + callout.durationSec
+/**
+ * Parse a 0-based index. Out-of-range values clamp to [0, length] for insert
+ * (`allowEnd`) or [0, length-1] for move targets; non-integers/negatives throw.
+ */
+export function parseCalloutIndex(value: number | string, length: number, allowEnd: boolean): number {
+  const raw = typeof value === 'number' ? value : Number(String(value).trim())
+  if (String(value).trim() === '' || !Number.isInteger(raw) || raw < 0) {
+    throw new Error(`Callout index must be a whole number >= 0, got '${value}'`)
+  }
+  const max = allowEnd ? length : Math.max(0, length - 1)
+  return Math.min(raw, max)
 }
 
-/** Half-open `[t, t + durationSec)`. */
-export function calloutActiveAt(callout: Pick<ShotCallout, 't' | 'durationSec'>, timeSec: number): boolean {
-  return timeSec + 1e-9 >= callout.t && timeSec < calloutEnd(callout) - 1e-9
+/** Insert at `index` (default: append). Mutates and returns the array. */
+export function insertCalloutAt(list: ShotCallout[], callout: ShotCallout, index?: number): ShotCallout[] {
+  const at = index === undefined ? list.length : Math.max(0, Math.min(index, list.length))
+  list.splice(at, 0, callout)
+  return list
+}
+
+/** Move the callout with `id` to `toIndex` (clamped). Mutates and returns the array. */
+export function moveCalloutTo(list: ShotCallout[], id: string, toIndex: number): ShotCallout[] {
+  const from = list.findIndex((c) => c.id === id)
+  if (from < 0) throw new Error(`Callout not found: ${id}`)
+  const [item] = list.splice(from, 1)
+  list.splice(Math.max(0, Math.min(toIndex, list.length)), 0, item)
+  return list
+}
+
+/** Drop timing fields left by older builds (callouts are untimed). Returns how many were stripped. */
+export function stripLegacyCalloutTiming(callouts: ShotCallout[] | undefined): number {
+  let touched = 0
+  for (const c of (callouts || []) as unknown as Array<Record<string, unknown>>) {
+    for (const key of ['t', 'durationSec', 'startMs', 'durationMs']) {
+      if (key in c) {
+        delete c[key]
+        touched++
+      }
+    }
+  }
+  return touched
 }
 
 export function parseCalloutKind(value: string | undefined): ShotCalloutKind {
@@ -73,18 +104,6 @@ function parseNumber(value: number | string, label: string): number {
   const n = typeof value === 'number' ? value : Number(String(value).trim())
   if (String(value).trim() === '' || !Number.isFinite(n)) throw new Error(`${label} must be a number, got '${value}'`)
   return n
-}
-
-export function parseCalloutTime(value: number | string): number {
-  const t = parseNumber(value, 'Callout start time')
-  if (t < 0) throw new Error(`Callout start time must be >= 0, got '${value}'`)
-  return t
-}
-
-export function parseCalloutDuration(value: number | string): number {
-  const d = parseNumber(value, 'Callout duration')
-  if (d <= 0) throw new Error(`Callout duration must be > 0, got '${value}'`)
-  return d
 }
 
 export function parseCalloutAnchor(value: number | string, axis: 'x' | 'y'): number {
@@ -113,11 +132,6 @@ export function buildCallout(id: string, input: CalloutInput, base?: ShotCallout
       x: input.anchorX !== undefined ? parseCalloutAnchor(input.anchorX, 'x') : base?.anchor.x ?? DEFAULT_CALLOUT_ANCHOR.x,
       y: input.anchorY !== undefined ? parseCalloutAnchor(input.anchorY, 'y') : base?.anchor.y ?? DEFAULT_CALLOUT_ANCHOR.y
     },
-    t: input.t !== undefined ? parseCalloutTime(input.t) : base?.t ?? 0,
-    durationSec:
-      input.durationSec !== undefined
-        ? parseCalloutDuration(input.durationSec)
-        : base?.durationSec ?? DEFAULT_CALLOUT_DURATION_SEC,
     schemaVersion: 1
   }
   const optional: Array<keyof CalloutInput & keyof ShotCallout> = [
@@ -227,19 +241,6 @@ export function calloutIssues(
       issues.push(errorIssue(`${path}.anchor.${axis}`, `anchor.${axis} must be in [0, 1] (normalized stage), got '${v}'`))
     }
   }
-  if (!Number.isFinite(callout.t) || callout.t < 0) {
-    issues.push(errorIssue(`${path}.t`, `start must be >= 0, got '${callout.t}'`))
-  }
-  if (!Number.isFinite(callout.durationSec) || callout.durationSec <= 0) {
-    issues.push(errorIssue(`${path}.durationSec`, `duration must be > 0, got '${callout.durationSec}'`))
-  } else if (Number.isFinite(callout.t) && calloutEnd(callout) > shot.durationSec + CALLOUT_TIME_EPS) {
-    issues.push(
-      errorIssue(
-        `${path}.durationSec`,
-        `Callout ends at ${+calloutEnd(callout).toFixed(3)}s, after shot duration ${shot.durationSec}s`
-      )
-    )
-  }
 
   let speakerName: string | undefined
   if (callout.speakerCharacterId) {
@@ -313,11 +314,6 @@ export function validateCallout(
   return { warnings: issues.filter((i) => i.level === 'warning').map((i) => i.message) }
 }
 
-/** Callouts that would be cut by shrinking the shot to `durationSec`. */
-export function calloutsOutsideDuration(shot: StoryboardShot, durationSec: number): ShotCallout[] {
-  return (shot.callouts || []).filter((c) => durationSec + CALLOUT_TIME_EPS < calloutEnd(c))
-}
-
 /** Drop tail targets that point at a removed layer (keeps the callout). Returns touched count. */
 export function clearCalloutTailsForLayers(shot: StoryboardShot, layerIds: string[]): number {
   const ids = new Set(layerIds)
@@ -331,11 +327,10 @@ export function clearCalloutTailsForLayers(shot: StoryboardShot, layerIds: strin
   return touched
 }
 
-export function describeCallout(callout: ShotCallout): string {
+export function describeCallout(callout: ShotCallout, index?: number): string {
   const bits = [
-    `${callout.id}`,
+    index === undefined ? `${callout.id}` : `#${index}  ${callout.id}`,
     `${callout.kind}`,
-    `t=${callout.t}s..${+calloutEnd(callout).toFixed(3)}s`,
     `anchor=(${callout.anchor.x}, ${callout.anchor.y})`
   ]
   if (callout.speakerCharacterId) bits.push(`speaker=${callout.speakerCharacterId}`)

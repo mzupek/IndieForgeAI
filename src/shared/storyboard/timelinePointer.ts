@@ -1,13 +1,13 @@
 /**
- * Y-aware hit test for the eight timeline tracks
- * (camera / background / pose / effects / clips / audio / events / callouts).
+ * Y-aware hit test for the seven timeline tracks
+ * (camera / background / pose / effects / clips / audio / events).
  * Click on empty track time → playhead. Click on a marker/block → select (and drag if movable).
  * Selected-layer visibility range lives on the pose track (edge trim).
  */
 
 export const TIMELINE_NEAR_RATIO = 0.03
 export const TIMELINE_EDGE_RATIO = 0.012
-export const TIMELINE_TRACK_COUNT = 8
+export const TIMELINE_TRACK_COUNT = 7
 export const TIMELINE_TRACK_HEIGHT_PX = 40
 export const TIMELINE_HEIGHT_PX = TIMELINE_TRACK_COUNT * TIMELINE_TRACK_HEIGHT_PX
 export const TIMELINE_TRACK_ORDER = [
@@ -17,8 +17,7 @@ export const TIMELINE_TRACK_ORDER = [
   'effects',
   'clips',
   'audio',
-  'events',
-  'callouts'
+  'events'
 ] as const
 
 export type TimelineTrack = (typeof TIMELINE_TRACK_ORDER)[number]
@@ -53,13 +52,6 @@ export type TimelineHit =
       timeSec: number
     }
   | { kind: 'eventCue'; cueId: string; timeSec: number }
-  | {
-      kind: 'callout'
-      calloutId: string
-      clipDrag: TimelineClipDrag
-      grabOffsetSec: number
-      timeSec: number
-    }
 
 export function timelineTrackAtYRatio(yRatio: number): TimelineTrack {
   const band = Math.min(
@@ -90,7 +82,6 @@ export function hitTestTimeline(input: {
   clipBlocks: Array<{ id: string; t: number; durationSec: number; implicit?: boolean }>
   audioBlocks: Array<{ id: string; t: number; durationSec: number }>
   eventCues?: Array<{ id: string; t: number }>
-  callouts?: Array<{ id: string; t: number; durationSec: number }>
   backgroundKeys?: Array<{ id: string; t: number }>
   layerRange?: { layerId: string; fromSec: number; toSec: number }
 }): TimelineHit {
@@ -172,22 +163,6 @@ export function hitTestTimeline(input: {
         return {
           kind: 'audioBlock',
           blockId: block.id,
-          clipDrag: edgeDrag(x, x0, x1),
-          grabOffsetSec: clickTime - block.t,
-          timeSec: clickTime
-        }
-      }
-    }
-  } else if (track === 'callouts') {
-    const callouts = input.callouts || []
-    for (let i = callouts.length - 1; i >= 0; i--) {
-      const block = callouts[i]
-      const x0 = block.t / duration
-      const x1 = (block.t + block.durationSec) / duration
-      if (x >= x0 && x <= x1) {
-        return {
-          kind: 'callout',
-          calloutId: block.id,
           clipDrag: edgeDrag(x, x0, x1),
           grabOffsetSec: clickTime - block.t,
           timeSec: clickTime

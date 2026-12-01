@@ -13,12 +13,11 @@
               "x": 0.5,
               "y": 0.08
             },
-            "durationMs": 1250,
             "id": "callout-caption",
             "kind": "caption",
-            "startMs": 0,
+            "order": 0,
             "styleKey": "narration",
-            "text": "Meanwhile, across town."
+            "text": "Narration box."
           },
           {
             "anchor": {
@@ -26,12 +25,11 @@
               "y": 0.18
             },
             "dialogueId": "dlg-intro",
-            "durationMs": 2500,
             "id": "callout-bubble",
             "kind": "bubble",
             "lineId": "greet",
+            "order": 1,
             "speakerCharacterId": "char-guide",
-            "startMs": 500,
             "styleKey": "shout",
             "tailLayerId": "layer-guide-top",
             "tailTargetId": "char-guide",
@@ -43,16 +41,15 @@
               "x": 0.8,
               "y": 0.25
             },
-            "durationMs": 1000,
             "fontRef": "default",
             "id": "callout-thought",
             "kind": "thought",
+            "order": 2,
             "paletteRef": "default",
-            "startMs": 3000,
             "tailLayerId": "layer-prop",
             "tailTargetId": "layer-prop",
             "tailTargetKind": "layer",
-            "text": "Is this the right way?"
+            "text": "A thought."
           }
         ]
       }
