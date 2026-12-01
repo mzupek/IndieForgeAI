@@ -20,6 +20,7 @@ import type {
 import type {
   ExportManifestAudioAsset,
   ExportManifestAudioBlock,
+  ExportManifestCallout,
   ExportManifestFont,
   ExportManifestGameSettings,
   ExportManifestPlayerLife,
@@ -44,6 +45,13 @@ import { applyMemoryPadAttackKindDefaults } from '../../shared/gameSettings/memo
 import { DEFAULT_PLAY_MODES } from '../../shared/gameSettings/commCampaign'
 import { resolveBackgroundStillRefs, resolveShotBackgroundImagePath } from '../../shared/storyboard/shotBackground'
 import { backgroundKeyRefs } from '../../shared/storyboard/backgroundKeys'
+import {
+  calloutDisplayText,
+  calloutIssues,
+  findCalloutDialogue,
+  resolveCalloutTail,
+  sortCallouts
+} from '../../shared/storyboard/callouts'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -680,6 +688,7 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string,
   if (game) {
     lintExportedRefs(buildV3Collections(pipeline, game, dataDir), pipeline, gameId, result)
   }
+  lintShotCallouts(pipeline, gameId, result)
   if (dataDir) lintPackagedShotMedia(pipeline, gameId, dataDir, result)
 
   if (result.errors.length === 0 && result.warnings.length === 0) {
@@ -1208,6 +1217,64 @@ export function shotAudioTrackForExport(
     blocks.push(row)
   }
   return blocks
+}
+
+/**
+ * Map a shot's studio callouts to `storyboards[].shots[].callouts[]`:
+ * millisecond timings, resolved display text and tail layer, keys in canonical
+ * (sorted) order. Captions carry no tail fields.
+ */
+export function shotCalloutsForExport(
+  shot: StoryboardShot,
+  pipeline: AssetPipelineProject,
+  gameId: string
+): ExportManifestCallout[] {
+  const rows: ExportManifestCallout[] = []
+  for (const callout of sortCallouts([...(shot.callouts || [])])) {
+    const dialogueId = callout.dialogueId
+      ? findCalloutDialogue(pipeline, gameId, callout.dialogueId)?.id || callout.dialogueId
+      : undefined
+    const row: Record<string, unknown> = {
+      anchor: { x: callout.anchor.x, y: callout.anchor.y },
+      dialogueId,
+      durationMs: secToMs(callout.durationSec),
+      fontRef: callout.fontRef,
+      id: callout.id,
+      kind: callout.kind,
+      lineId: dialogueId ? callout.lineId : undefined,
+      paletteRef: callout.paletteRef,
+      speakerCharacterId: callout.speakerCharacterId,
+      startMs: secToMs(callout.t),
+      styleKey: callout.styleKey,
+      text: calloutDisplayText(callout, pipeline, gameId)
+    }
+    if (callout.kind !== 'caption') {
+      const tail = resolveCalloutTail(callout, shot)
+      if (tail && !('error' in tail)) {
+        row.tailLayerId = tail.layer.id
+        row.tailTargetId = callout.tailTargetId
+        row.tailTargetKind = tail.kind
+      }
+    }
+    const sorted: Record<string, unknown> = {}
+    for (const key of Object.keys(row).sort()) {
+      if (row[key] !== undefined) sorted[key] = row[key]
+    }
+    rows.push(sorted as unknown as ExportManifestCallout)
+  }
+  return rows
+}
+
+/** Export lint for shot callouts: refs resolve, timings within the shot. */
+export function lintShotCallouts(pipeline: AssetPipelineProject, gameId: string, result: V3ValidationResult): void {
+  eachShotOfGame(pipeline, gameId, (shot) => {
+    for (const callout of shot.callouts || []) {
+      const path = `storyboards.shots.${shot.id}.callouts.${callout.id}`
+      for (const issue of calloutIssues(callout, pipeline, shot, path)) {
+        addCheck(result.checks, result.errors, result.warnings, `callout:${issue.path}`, issue.level, `${issue.path}: ${issue.message}`)
+      }
+    }
+  })
 }
 
 export function lintPackagedShotMedia(

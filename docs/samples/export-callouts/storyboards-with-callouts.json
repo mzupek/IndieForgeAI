@@ -1,0 +1,61 @@
+[
+  {
+    "id": "sb-a",
+    "name": "SB",
+    "shots": [
+      {
+        "id": "shot-a",
+        "name": "Shot A",
+        "durationSec": 4,
+        "callouts": [
+          {
+            "anchor": {
+              "x": 0.5,
+              "y": 0.08
+            },
+            "durationMs": 1250,
+            "id": "callout-caption",
+            "kind": "caption",
+            "startMs": 0,
+            "styleKey": "narration",
+            "text": "Meanwhile, across town."
+          },
+          {
+            "anchor": {
+              "x": 0.62,
+              "y": 0.18
+            },
+            "dialogueId": "dlg-intro",
+            "durationMs": 2500,
+            "id": "callout-bubble",
+            "kind": "bubble",
+            "lineId": "greet",
+            "speakerCharacterId": "char-guide",
+            "startMs": 500,
+            "styleKey": "shout",
+            "tailLayerId": "layer-guide-top",
+            "tailTargetId": "char-guide",
+            "tailTargetKind": "character",
+            "text": "Stay close."
+          },
+          {
+            "anchor": {
+              "x": 0.8,
+              "y": 0.25
+            },
+            "durationMs": 1000,
+            "fontRef": "default",
+            "id": "callout-thought",
+            "kind": "thought",
+            "paletteRef": "default",
+            "startMs": 3000,
+            "tailLayerId": "layer-prop",
+            "tailTargetId": "layer-prop",
+            "tailTargetKind": "layer",
+            "text": "Is this the right way?"
+          }
+        ]
+      }
+    ]
+  }
+]

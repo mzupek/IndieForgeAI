@@ -154,7 +154,120 @@
     },
     "storyboards": {
       "type": "array",
-      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. Storyboards are not a contentHash JSON block; see EXPORT.md."
+      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. shots[].callouts[] (optional, omitted when empty) are comic dialog/narration callouts with canonical sorted keys; see EXPORT.md \"Shot callouts\". Storyboards (including audioTrack and callouts) are not a contentHash JSON block; see EXPORT.md.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "callouts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "Comic callout: speech bubble, caption box, or thought bubble. Active on [startMs, startMs + durationMs). Keys are emitted in canonical (sorted) order; optional keys are omitted when unset.",
+                    "required": [
+                      "anchor",
+                      "durationMs",
+                      "id",
+                      "kind",
+                      "startMs",
+                      "text"
+                    ],
+                    "properties": {
+                      "anchor": {
+                        "type": "object",
+                        "description": "Box center in normalized stage space (x right, y down).",
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        }
+                      },
+                      "dialogueId": {
+                        "type": "string",
+                        "description": "dialogues[].id when the callout is linked to a dialogue record."
+                      },
+                      "durationMs": {
+                        "type": "integer",
+                        "exclusiveMinimum": 0,
+                        "description": "Duration in milliseconds; startMs + durationMs <= shot duration."
+                      },
+                      "fontRef": {
+                        "type": "string",
+                        "description": "Font id, Game Definition theme slot id, or \"default\"."
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "bubble",
+                          "caption",
+                          "thought"
+                        ]
+                      },
+                      "lineId": {
+                        "type": "string",
+                        "description": "dialogues[].nodes[].id within dialogueId."
+                      },
+                      "paletteRef": {
+                        "type": "string",
+                        "description": "Palette id, Game Definition theme slot id, or \"default\"."
+                      },
+                      "speakerCharacterId": {
+                        "type": "string",
+                        "description": "characters[].id of the speaker/thinker."
+                      },
+                      "startMs": {
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "styleKey": {
+                        "type": "string",
+                        "description": "Free-form runtime style key (e.g. shout, whisper)."
+                      },
+                      "tailLayerId": {
+                        "type": "string",
+                        "description": "Resolved shot layer the tail points at. Omitted for captions and when no tail is set."
+                      },
+                      "tailTargetId": {
+                        "type": "string",
+                        "description": "Authored tail target: a shot layer id or a character id."
+                      },
+                      "tailTargetKind": {
+                        "type": "string",
+                        "enum": [
+                          "layer",
+                          "character"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Display text: authored text, else the linked dialogue line text."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     },
     "difficultyProfiles": {
       "type": "array"
