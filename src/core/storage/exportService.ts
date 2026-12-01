@@ -19,9 +19,10 @@ import {
 import {
   buildV3Collections,
   collectContentHashBlocks,
-  collectLibraryFiles,
+  collectPackagedFiles,
   computeContentHash,
   finalizeV3Collections,
+  planExportFile,
   pickStartWorldId,
   resolveForgeVersion,
   sha256File,
@@ -210,7 +211,7 @@ export async function validateExport(
   
   const major = resolveManifestVersion(options?.schemaVersion)
   if (major === 3) {
-    const v3 = validateExportV3(pipeline, gameId)
+    const v3 = validateExportV3(pipeline, gameId, getDataDir(dataDirOverride))
     errors.push(...v3.errors)
     warnings.push(...v3.warnings)
   }
@@ -261,6 +262,8 @@ export async function generateManifest(
   options?: ExportManifestOptions & { validation?: ExportValidation }
 ): Promise<ExportManifest> {
   const pipeline = await getAssetPipeline(dataDirOverride)
+  const dataDir = getDataDir(dataDirOverride)
+  const looseStillUsed = new Map<string, string>()
   const characters = pipeline.characters.filter(c => c.gameId === game.id)
   
   const manifestCharacters: ExportManifestCharacter[] = []
@@ -343,7 +346,7 @@ export async function generateManifest(
               resolved.clipFile = `clips/${basename(clip.file)}`
             }
           }
-          if (layer.imagePath) resolved.imagePath = layer.imagePath
+          if (layer.imagePath) resolved.imagePath = planExportFile(pipeline, game.id, dataDir, layer.imagePath, looseStillUsed)?.rel || layer.imagePath
           if (layer.visible === false) resolved.visible = false
           if (layer.visibleFromSec !== undefined) resolved.visibleFromSec = layer.visibleFromSec
           if (layer.visibleToSec !== undefined) resolved.visibleToSec = layer.visibleToSec
@@ -367,17 +370,7 @@ export async function generateManifest(
         })
         
         const bgResolved = resolveShotBackgroundImagePath(shot, pipeline)
-        let backgroundFile: string | undefined
-        if (bgResolved.path) {
-          const dataDir = getDataDir(dataDirOverride)
-          const normalized = bgResolved.path.replace(/\\/g, '/')
-          const dataPrefix = dataDir.replace(/\\/g, '/')
-          if (normalized.startsWith(dataPrefix)) {
-            backgroundFile = normalized.slice(dataPrefix.length).replace(/^[/\\]+/, '')
-          } else {
-            backgroundFile = shot.backgroundImage || normalized
-          }
-        }
+        const backgroundFile = planExportFile(pipeline, game.id, dataDir, bgResolved.path, looseStillUsed)?.rel
 
         return {
           id: shot.id,
@@ -391,24 +384,13 @@ export async function generateManifest(
           backgroundFile,
           backgroundKeys: (shot.backgroundKeys || []).map((key) => {
             const keyResolved = resolveBackgroundStillRefs(backgroundKeyRefs(key), pipeline, shot.id)
-            let keyFile: string | undefined
-            if (keyResolved.path) {
-              const dataDir = getDataDir(dataDirOverride)
-              const normalized = keyResolved.path.replace(/\\/g, '/')
-              const dataPrefix = dataDir.replace(/\\/g, '/')
-              if (normalized.startsWith(dataPrefix)) {
-                keyFile = normalized.slice(dataPrefix.length).replace(/^[/\\]+/, '')
-              } else {
-                keyFile = key.backgroundImage || normalized
-              }
-            }
             return {
               id: key.id,
               t: key.t,
               backgroundVisualAssetId: key.backgroundVisualAssetId,
               backgroundAssetStateId: key.backgroundAssetStateId,
               backgroundImage: key.backgroundImage,
-              backgroundFile: keyFile
+              backgroundFile: planExportFile(pipeline, game.id, dataDir, keyResolved.path, looseStillUsed)?.rel
             }
           }),
           layers,
@@ -454,7 +436,7 @@ export async function generateManifest(
     })
   }))
 
-  const v3 = validateExportV3(pipeline, game.id)
+  const v3 = validateExportV3(pipeline, game.id, dataDir)
   const collections = finalizeV3Collections(buildV3Collections(pipeline, game))
   const hashEntries: Array<{ rel: string; sha256: string }> = []
   for (const ch of charactersWithHash) {
@@ -473,7 +455,7 @@ export async function generateManifest(
       }
     }
   }
-  for (const planned of collectLibraryFiles(pipeline, game.id)) {
+  for (const planned of collectPackagedFiles(pipeline, game.id, dataDir)) {
     const hash = sha256File(planned.source)
     if (hash) hashEntries.push({ rel: planned.rel, sha256: hash })
   }
@@ -587,7 +569,7 @@ export async function dryRunExport(
   }
 
   if (resolveManifestVersion(options?.schemaVersion) === 3) {
-    for (const planned of collectLibraryFiles(pipeline, gameId)) {
+    for (const planned of collectPackagedFiles(pipeline, gameId, getDataDir(dataDirOverride))) {
       if (!existsSync(planned.source)) continue
       const destination = join(targetDir, planned.rel)
       const reason = await needsCopy(planned.source, destination)
@@ -699,7 +681,7 @@ export async function exportGame(
   await generateStoryboardThumbnails(pipeline, gameId, targetDir)
 
   if (resolveManifestVersion(options?.schemaVersion) === 3) {
-    for (const planned of collectLibraryFiles(pipeline, gameId)) {
+    for (const planned of collectPackagedFiles(pipeline, gameId, getDataDir(dataDirOverride))) {
       if (!existsSync(planned.source)) continue
       const destination = join(targetDir, planned.rel)
       await mkdir(dirname(destination), { recursive: true })

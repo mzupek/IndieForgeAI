@@ -132,7 +132,7 @@ export interface ExportManifestShot {
   backgroundClipId?: string
   backgroundVisualAssetId?: string
   backgroundAssetStateId?: string | null
-  /** Resolved studio-relative full-resolution image (not thumbnail, not an external source path). */
+  /** Package-relative full-resolution image (not thumbnail, not a studio or external source path). */
   backgroundFile?: string
   backgroundKeys?: ExportManifestBackgroundKey[]
   layers: ExportManifestLayer[]

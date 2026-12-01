@@ -306,7 +306,7 @@ The `schemaVersion` field is the manifest **major** version (separate from studi
 
 #### Storyboards Array
 
-Shot backgrounds export `backgroundVisualAssetId` / `backgroundAssetStateId` when the still comes from the Library, plus resolved `backgroundFile` (studio-relative full-resolution image, not a thumbnail and not an orphan external path). Legacy `backgroundImage` remains for direct-imported copies under `backgrounds/`.
+Shot backgrounds export `backgroundVisualAssetId` / `backgroundAssetStateId` when the still comes from the Library, plus resolved `backgroundFile` (package-relative full-resolution image, not a thumbnail and not an orphan external path). Library stills use `library/visuals/<assetId>.<ext>` (or `library/visuals/<assetId>_<stateId>.<ext>`). Legacy direct-imported copies and other loose stills (including layer `imagePath`) are packaged under `library/backgrounds/`. `backgroundImage` remains as the studio-side field. A referenced shot file that is missing or not packaged is an export error.
 
 The manifest now includes an optional `storyboards` array containing complete shot sequences with:
 
@@ -644,9 +644,10 @@ Export runs validation first and writes `validation: { ok, at, errors, warnings,
   library/visuals/<assetId>.<ext>
   library/audio/<audioId>.<ext>
   library/fonts/<fontId>.<ext>
+  library/backgrounds/…
 ```
 
-`library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`.
+Every file a storyboard shot references (background stills, clips, layer images/poses, audio) is packaged, and `backgroundFile` / `imagePath` / `clipFile` / `poseFile` point at those package-relative paths — not studio `assets/` or `backgrounds/` paths. `library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`.
 
 ### v2 compatibility
 

@@ -3,7 +3,7 @@
  * already modeled in the studio. Does not invent studio fields or write studio.json.
  */
 import { createHash } from 'crypto'
-import { extname, dirname, join } from 'path'
+import { extname, dirname, join, basename, isAbsolute, resolve } from 'path'
 import { existsSync, readFileSync } from 'fs'
 import { execFileSync } from 'child_process'
 import type {
@@ -14,6 +14,7 @@ import type {
   Font,
   Game,
   GameFlag,
+  StoryboardShot,
   VisualAsset
 } from '@shared/types/assetPipeline'
 import type {
@@ -40,6 +41,8 @@ import {
 } from '../../shared/gameSettings/commCampaign'
 import { applyMemoryPadAttackKindDefaults } from '../../shared/gameSettings/memoryPad'
 import { DEFAULT_PLAY_MODES } from '../../shared/gameSettings/commCampaign'
+import { resolveBackgroundStillRefs, resolveShotBackgroundImagePath } from '../../shared/storyboard/shotBackground'
+import { backgroundKeyRefs } from '../../shared/storyboard/backgroundKeys'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -411,7 +414,7 @@ function resolveTriggerSource(pipeline: AssetPipelineProject, trigger: { kind: s
  * Broken required refs are errors (clearly invalid). Effect order and
  * odd/unknown effects are warnings unless the effect has no known key.
  */
-export function validateExportV3(pipeline: AssetPipelineProject, gameId: string): V3ValidationResult {
+export function validateExportV3(pipeline: AssetPipelineProject, gameId: string, dataDir?: string): V3ValidationResult {
   const result: V3ValidationResult = { errors: [], warnings: [], checks: [] }
 
   for (const issue of lintPlayerLife(pipeline, gameId)) {
@@ -548,6 +551,7 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string)
   if (game) {
     lintExportedRefs(buildV3Collections(pipeline, game), pipeline, gameId, result)
   }
+  if (dataDir) lintPackagedShotMedia(pipeline, gameId, dataDir, result)
 
   if (result.errors.length === 0 && result.warnings.length === 0) {
     result.checks.push({ id: 'v3-ok', ok: true, level: 'warning', message: 'v3 ref and effect checks passed' })
@@ -846,6 +850,304 @@ export function collectLibraryFiles(pipeline: AssetPipelineProject, gameId: stri
   }
   return files
 }
+
+export function resolveDataDirFile(raw: string, dataDir: string): string {
+  const value = String(raw || '').trim()
+  if (!value) return value
+  if (isAbsolute(value)) return resolve(value)
+  return resolve(dataDir, value)
+}
+
+function sameResolvedPath(a: string | undefined, b: string): boolean {
+  if (!a) return false
+  try {
+    return resolve(a) === resolve(b)
+  } catch {
+    return a.replace(/\\/g, '/') === b.replace(/\\/g, '/')
+  }
+}
+
+/** Package-relative path for a studio file that already has a standard export mapping. */
+export function findPackagedRelForSource(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  sourcePath: string
+): string | undefined {
+  const source = resolve(sourcePath)
+  for (const asset of (pipeline.visualAssets || []).filter((a) => a.gameId === gameId)) {
+    if (asset.image && sameResolvedPath(asset.image, source)) return libraryRel('visuals', asset.id, asset.image)
+    for (const state of (pipeline.assetStates || []).filter((s) => s.assetId === asset.id)) {
+      if (state.file && sameResolvedPath(state.file, source)) {
+        return libraryRel('visuals', `${asset.id}_${state.id}`, state.file)
+      }
+    }
+  }
+  for (const audio of (pipeline.audioAssets || []).filter((a) => a.gameId === gameId)) {
+    if (audio.file && sameResolvedPath(audio.file, source)) return libraryRel('audio', audio.id, audio.file)
+  }
+  for (const font of (pipeline.fonts || []).filter((f) => f.gameId === gameId)) {
+    if (font.file && sameResolvedPath(font.file, source)) return libraryRel('fonts', font.id, font.file)
+  }
+  for (const clip of pipeline.clips || []) {
+    if (sameResolvedPath(clip.file, source)) return `clips/${basename(clip.file)}`
+    if (clip.thumbnail && sameResolvedPath(clip.thumbnail, source)) return `clips/${basename(clip.thumbnail)}`
+  }
+  const characters = (pipeline.characters || []).filter((c) => c.gameId === gameId)
+  for (const character of characters) {
+    for (const pose of (pipeline.poses || []).filter((p) => p.characterId === character.id && p.status === 'approved')) {
+      if (sameResolvedPath(pose.file, source)) return `poses/${character.id}_${pose.slot}.png`
+    }
+  }
+  return undefined
+}
+
+function looseStillRel(sourcePath: string, used: Map<string, string>): string {
+  const base = basename(sourcePath) || 'still.bin'
+  let rel = `library/backgrounds/${base}`
+  const existing = used.get(rel)
+  if (!existing || sameResolvedPath(existing, sourcePath)) return rel
+  const ext = extname(base)
+  const stem = ext ? base.slice(0, -ext.length) : base
+  const tag = createHash('sha256').update(resolve(sourcePath)).digest('hex').slice(0, 8)
+  rel = `library/backgrounds/${stem}-${tag}${ext}`
+  return rel
+}
+
+/**
+ * Package-relative path for a studio file. Library visuals/audio/fonts, poses,
+ * and clips keep their standard export paths. Other shot stills (legacy
+ * backgrounds/ copies, layer imagePath) go under library/backgrounds/.
+ * Returns undefined when the source is missing.
+ */
+export function planExportFile(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string,
+  rawPath: string | undefined,
+  usedLoose?: Map<string, string>
+): ExportFilePlan | undefined {
+  const raw = String(rawPath || '').trim()
+  if (!raw) return undefined
+  const source = resolveDataDirFile(raw, dataDir)
+  if (!existsSync(source)) return undefined
+  const mapped = findPackagedRelForSource(pipeline, gameId, source)
+  const used = usedLoose || new Map<string, string>()
+  const rel = mapped || looseStillRel(source, used)
+  used.set(rel, source)
+  return { source, rel }
+}
+
+function addPlan(files: ExportFilePlan[], seen: Set<string>, plan: ExportFilePlan | undefined): void {
+  if (!plan || seen.has(plan.rel)) return
+  seen.add(plan.rel)
+  files.push(plan)
+}
+
+/** Pose and clip files already copied/hashed by the existing export loops. */
+export function collectPoseAndClipFiles(pipeline: AssetPipelineProject, gameId: string): ExportFilePlan[] {
+  const files: ExportFilePlan[] = []
+  const seen = new Set<string>()
+  for (const character of (pipeline.characters || []).filter((c) => c.gameId === gameId)) {
+    for (const pose of (pipeline.poses || []).filter((p) => p.characterId === character.id && p.status === 'approved')) {
+      addPlan(files, seen, { source: pose.file, rel: `poses/${character.id}_${pose.slot}.png` })
+    }
+  }
+  for (const clip of pipeline.clips || []) {
+    addPlan(files, seen, { source: clip.file, rel: `clips/${basename(clip.file)}` })
+    if (clip.thumbnail) addPlan(files, seen, { source: clip.thumbnail, rel: `clips/${basename(clip.thumbnail)}` })
+  }
+  return files
+}
+
+function eachShotOfGame(pipeline: AssetPipelineProject, gameId: string, visit: (shot: StoryboardShot) => void): void {
+  const boards = (pipeline.storyboards || []).filter((sb) => sb.gameId === gameId)
+  for (const board of boards) {
+    for (const shot of (pipeline.storyboardShots || []).filter((s) => board.shotIds.includes(s.id))) {
+      visit(shot)
+    }
+  }
+}
+
+/** Shot-referenced stills that are not already in the library/pose/clip maps. */
+export function collectShotStillFiles(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string
+): ExportFilePlan[] {
+  const files: ExportFilePlan[] = []
+  const seen = new Set<string>()
+  const used = new Map<string, string>()
+  const addRaw = (raw?: string) => addPlan(files, seen, planExportFile(pipeline, gameId, dataDir, raw, used))
+  eachShotOfGame(pipeline, gameId, (shot) => {
+    const bg = resolveShotBackgroundImagePath(shot, pipeline)
+    if (bg.path) addRaw(bg.path)
+    for (const key of shot.backgroundKeys || []) {
+      const resolved = resolveBackgroundStillRefs(backgroundKeyRefs(key), pipeline, shot.id)
+      if (resolved.path) addRaw(resolved.path)
+    }
+    for (const layer of shot.layers || []) {
+      if (layer.imagePath) addRaw(layer.imagePath)
+    }
+  })
+  return files
+}
+
+/** All files the v3 package should copy and hash (library + loose shot stills). */
+export function collectPackagedFiles(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string
+): ExportFilePlan[] {
+  const files: ExportFilePlan[] = []
+  const seen = new Set<string>()
+  for (const plan of [...collectLibraryFiles(pipeline, gameId), ...collectShotStillFiles(pipeline, gameId, dataDir)]) {
+    addPlan(files, seen, plan)
+  }
+  return files
+}
+
+export function packagedRelSet(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string
+): Set<string> {
+  return new Set(
+    [
+      ...collectPackagedFiles(pipeline, gameId, dataDir),
+      ...collectPoseAndClipFiles(pipeline, gameId)
+    ].map((plan) => plan.rel)
+  )
+}
+
+function missingOrUnpackaged(
+  label: string,
+  raw: string | undefined,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string,
+  packaged: Set<string>,
+  used: Map<string, string>
+): string | undefined {
+  const value = String(raw || '').trim()
+  if (!value) return undefined
+  const source = resolveDataDirFile(value, dataDir)
+  if (!existsSync(source)) {
+    return `${label}: referenced file is missing (${value})`
+  }
+  const plan = planExportFile(pipeline, gameId, dataDir, value, used)
+  if (!plan || !packaged.has(plan.rel)) {
+    return `${label}: referenced file was not packaged (${value})`
+  }
+  return undefined
+}
+
+/**
+ * Export errors for shot-referenced files that are missing on disk or not in
+ * the packaged file set. Does not write studio.json.
+ */
+export function lintPackagedShotMedia(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir: string,
+  result: V3ValidationResult
+): void {
+  const packaged = packagedRelSet(pipeline, gameId, dataDir)
+  const used = new Map<string, string>()
+  const fail = (message: string) => {
+    addCheck(result.checks, result.errors, result.warnings, `packaged:${message}`, 'error', message)
+  }
+
+  eachShotOfGame(pipeline, gameId, (shot) => {
+    const pathLabel = `storyboards.shots.${shot.id}`
+    const bg = resolveShotBackgroundImagePath(shot, pipeline)
+    if (shot.backgroundVisualAssetId || shot.backgroundImage) {
+      if (bg.error) fail(`${pathLabel}.backgroundFile: ${bg.error}`)
+      else if (!bg.path) fail(`${pathLabel}.backgroundFile: background still did not resolve to a file`)
+      else {
+        const err = missingOrUnpackaged(`${pathLabel}.backgroundFile`, bg.path, pipeline, gameId, dataDir, packaged, used)
+        if (err) fail(err)
+      }
+    }
+    for (const key of shot.backgroundKeys || []) {
+      const resolved = resolveBackgroundStillRefs(backgroundKeyRefs(key), pipeline, shot.id)
+      const keyLabel = `${pathLabel}.backgroundKeys.${key.id}`
+      if (key.backgroundVisualAssetId || key.backgroundImage) {
+        if (resolved.error) fail(`${keyLabel}.backgroundFile: ${resolved.error}`)
+        else if (!resolved.path) fail(`${keyLabel}.backgroundFile: background still did not resolve to a file`)
+        else {
+          const err = missingOrUnpackaged(`${keyLabel}.backgroundFile`, resolved.path, pipeline, gameId, dataDir, packaged, used)
+          if (err) fail(err)
+        }
+      }
+    }
+    if (shot.backgroundClipId) {
+      const clip = (pipeline.clips || []).find((c) => c.id === shot.backgroundClipId)
+      if (!clip) fail(`${pathLabel}.backgroundClipId: clip '${shot.backgroundClipId}' was not found`)
+      else {
+        const err = missingOrUnpackaged(`${pathLabel}.backgroundClipId`, clip.file, pipeline, gameId, dataDir, packaged, used)
+        if (err) fail(err)
+      }
+    }
+    for (const block of shot.clipTrack || []) {
+      const clip = (pipeline.clips || []).find((c) => c.id === block.clipId)
+      const label = `${pathLabel}.clipTrack.${block.id}`
+      if (!clip) fail(`${label}: clip '${block.clipId}' was not found`)
+      else {
+        const err = missingOrUnpackaged(label, clip.file, pipeline, gameId, dataDir, packaged, used)
+        if (err) fail(err)
+      }
+    }
+    for (const layer of shot.layers || []) {
+      const label = `${pathLabel}.layers.${layer.id}`
+      if (layer.imagePath) {
+        const err = missingOrUnpackaged(`${label}.imagePath`, layer.imagePath, pipeline, gameId, dataDir, packaged, used)
+        if (err) fail(err)
+      }
+      if (layer.clipId) {
+        const clip = (pipeline.clips || []).find((c) => c.id === layer.clipId)
+        if (!clip) fail(`${label}.clipId: clip '${layer.clipId}' was not found`)
+        else {
+          const err = missingOrUnpackaged(`${label}.clipFile`, clip.file, pipeline, gameId, dataDir, packaged, used)
+          if (err) fail(err)
+        }
+      }
+      if (layer.poseId) {
+        const pose = (pipeline.poses || []).find((p) => p.id === layer.poseId)
+        if (!pose) fail(`${label}.poseId: pose '${layer.poseId}' was not found`)
+        else if (pose.status !== 'approved' || !pose.file) {
+          fail(`${label}.poseFile: pose '${layer.poseId}' is not an approved packaged pose`)
+        } else {
+          const err = missingOrUnpackaged(`${label}.poseFile`, pose.file, pipeline, gameId, dataDir, packaged, used)
+          if (err) fail(err)
+        }
+      }
+      if (layer.visualAssetId) {
+        const asset = (pipeline.visualAssets || []).find((a) => a.id === layer.visualAssetId)
+        if (!asset || asset.gameId !== gameId) {
+          fail(`${label}.visualAssetId: visual asset '${layer.visualAssetId}' was not found`)
+        } else {
+          const raw = asset.image ||
+            (pipeline.assetStates || []).find((s) => s.assetId === asset.id && (!layer.assetStateId || s.id === layer.assetStateId))?.file
+          if (!raw) fail(`${label}.visualAssetId: visual asset '${asset.name}' has no packaged image`)
+          else {
+            const err = missingOrUnpackaged(`${label}.visualAssetId`, raw, pipeline, gameId, dataDir, packaged, used)
+            if (err) fail(err)
+          }
+        }
+      }
+    }
+    for (const block of shot.audioTrack || []) {
+      const audio = (pipeline.audioAssets || []).find((a) => a.id === block.audioId && a.gameId === gameId)
+      const label = `${pathLabel}.audioTrack.${block.id}`
+      if (!audio) fail(`${label}: audio '${block.audioId}' was not found`)
+      else {
+        const err = missingOrUnpackaged(label, audio.file, pipeline, gameId, dataDir, packaged, used)
+        if (err) fail(err)
+      }
+    }
+  })
+}
+
 
 function visualForExport(asset: VisualAsset, pipeline: AssetPipelineProject): ExportManifestVisualAsset {
   const states = (pipeline.assetStates || [])
