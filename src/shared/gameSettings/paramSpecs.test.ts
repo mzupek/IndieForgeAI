@@ -31,7 +31,7 @@ function testNormalize() {
   const flag = normalizeParamSpec({ key: 'turbo', type: 'bool', default: false }, 'mini')
   assert.equal(flag.default, false)
 
-  assert.throws(() => normalizeParamSpec({ key: 'x', type: 'bytes' }, 'mini'), /int, float, bool, enum, string/)
+  assert.throws(() => normalizeParamSpec({ key: 'x', type: 'bytes' }, 'mini'), /int, float, bool, enum, string, intList/)
   assert.throws(() => normalizeParamSpec({ key: 'mode', type: 'enum' }, 'mini'), /requires options/)
   assert.throws(
     () => normalizeParamSpec({ key: 'rounds', type: 'int', min: 5, max: 1 }, 'mini'),
@@ -51,6 +51,14 @@ function testNormalize() {
     ),
     /duplicate param/
   )
+  const lengths = normalizeParamSpec(
+    { key: 'sequenceLengths', type: 'intList', required: true, default: [2, 3, 4] },
+    'comm_board'
+  )
+  assert.equal(lengths.type, 'intList')
+  assert.deepEqual(lengths.default, [2, 3, 4])
+  const fromCsv = normalizeParamSpec({ key: 'sequenceLengths', type: 'intList', default: '2,3,4' }, 'comm_board')
+  assert.deepEqual(fromCsv.default, [2, 3, 4])
   console.log('✓ normalize param specs')
 }
 
@@ -79,6 +87,14 @@ function testValueWarnings() {
     'params'
   )
   assert.equal(ok.length, 0)
+
+  const listSpecs: GameEncounterModule['paramSpecs'] = [
+    { key: 'sequenceLengths', type: 'intList', required: true }
+  ]
+  const badList = validateParamsAgainstSpecs(listSpecs, { sequenceLengths: '2,3' }, 'params')
+  assert.match(badList[0]!.message, /integer array/)
+  const okList = validateParamsAgainstSpecs(listSpecs, { sequenceLengths: [2, 3, 4] }, 'params')
+  assert.equal(okList.length, 0)
   console.log('✓ value warnings (missing required, range, enum)')
 }
 

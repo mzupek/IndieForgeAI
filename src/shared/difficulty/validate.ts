@@ -4,6 +4,7 @@
 
 import type { AssetPipelineProject, DifficultyProfile } from '../types/assetPipeline'
 import { assertRecordKey, isAliasRef, normalizeRecordKey } from '../worldContent/keys'
+import { lintDifficultyMissDamage } from '../gameSettings/commBoard'
 import { errorIssue, formatInUseError, type ContentIssue, type NamedUser } from '../worldContent/issues'
 
 export function difficultyProfilesOf(
@@ -75,6 +76,7 @@ export function validateDifficultyProfile(
   if (!Number.isInteger(profile.hintCharges) || profile.hintCharges < 0) {
     issues.push(errorIssue(`${path}.hintCharges`, 'hintCharges must be an integer >= 0'))
   }
+  issues.push(...lintDifficultyMissDamage(profile, path))
   try {
     assertDifficultyKeyUnique(pipeline, profile.gameId, profile.key, profile.id)
   } catch (err) {

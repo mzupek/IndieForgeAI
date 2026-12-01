@@ -166,16 +166,29 @@ export function parseMvpStatus(value: string): MVPBoardStatus {
   throw new Error(`Invalid MVP status '${value}'. Use ${MVP_STATUSES.join('|')}`)
 }
 
-export function parseParamValue(raw: string): string | number | boolean {
-  if (raw === 'true') return true
-  if (raw === 'false') return false
-  if (raw.trim() !== '' && Number.isFinite(Number(raw))) {
-    return Number(raw)
+export function parseParamValue(raw: string): string | number | boolean | number[] {
+  const trimmed = raw.trim()
+  if (trimmed === 'true') return true
+  if (trimmed === 'false') return false
+  if (trimmed.startsWith('[')) {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(trimmed)
+    } catch {
+      throw new Error(`Invalid integer list '${raw}'. Use JSON, e.g. [2,3,4]`)
+    }
+    if (!Array.isArray(parsed) || parsed.some((n) => !Number.isInteger(n))) {
+      throw new Error(`Invalid integer list '${raw}'. Use JSON integers, e.g. [2,3,4]`)
+    }
+    return parsed as number[]
+  }
+  if (trimmed !== '' && Number.isFinite(Number(trimmed))) {
+    return Number(trimmed)
   }
   return raw
 }
 
-export function parseParamAssignment(raw: string): { key: string; value: string | number | boolean } {
+export function parseParamAssignment(raw: string): { key: string; value: string | number | boolean | number[] } {
   const eq = raw.indexOf('=')
   if (eq <= 0) {
     throw new Error(`Invalid --param '${raw}'. Use key=value`)
@@ -320,13 +333,17 @@ function mergeStringList(current: string[], patch: unknown, label: string): stri
   return next
 }
 
+function isIntList(value: unknown): value is number[] {
+  return Array.isArray(value) && value.every((n) => typeof n === 'number' && Number.isInteger(n))
+}
+
 function mergeParams(
-  current: Record<string, number | string | boolean>,
+  current: Record<string, number | string | boolean | number[]>,
   patch: unknown,
   label: string
-): Record<string, number | string | boolean> {
+): Record<string, number | string | boolean | number[]> {
   if (!isPlainObject(patch)) {
-    throw new Error(`${label} must be an object of key → number|string|boolean (null unsets)`)
+    throw new Error(`${label} must be an object of key → number|string|boolean|int[] (null unsets)`)
   }
   const next = { ...current }
   for (const [key, value] of Object.entries(patch)) {
@@ -334,8 +351,8 @@ function mergeParams(
       delete next[key]
       continue
     }
-    if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
-      throw new Error(`${label}.${key} must be a number, string, boolean, or null`)
+    if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean' && !isIntList(value)) {
+      throw new Error(`${label}.${key} must be a number, string, boolean, integer array, or null`)
     }
     if (typeof value === 'number' && !Number.isFinite(value)) {
       throw new Error(`${label}.${key} must be a finite number`)
@@ -771,8 +788,8 @@ export function validateGameDefinition(definition: GameDefinition, pipeline: Ass
   }
   for (const profile of definition.tuningProfiles) {
     for (const [key, value] of Object.entries(profile.params || {})) {
-      if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean') {
-        throw new Error(`tuningProfiles[${profile.id}].params.${key} must be number|string|boolean`)
+      if (typeof value !== 'number' && typeof value !== 'string' && typeof value !== 'boolean' && !(Array.isArray(value) && value.every((n) => Number.isInteger(n)))) {
+        throw new Error(`tuningProfiles[${profile.id}].params.${key} must be number|string|boolean|int[]`)
       }
     }
   }

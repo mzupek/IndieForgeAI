@@ -7,7 +7,8 @@ import type {
   Encounter,
   GameEncounterModule,
   ModuleParamSpec,
-  ModuleParamType
+  ModuleParamType,
+  TuningParamValue
 } from '../types/assetPipeline'
 import { formatInUseError, warningIssue, type ContentIssue, type NamedUser } from '../worldContent/issues'
 
@@ -23,7 +24,7 @@ function assertParamKey(raw: string): string {
   return trimmed
 }
 
-export const MODULE_PARAM_TYPES: ModuleParamType[] = ['int', 'float', 'bool', 'enum', 'string']
+export const MODULE_PARAM_TYPES: ModuleParamType[] = ['int', 'float', 'bool', 'enum', 'string', 'intList']
 
 export function isModuleParamType(raw: string): raw is ModuleParamType {
   return (MODULE_PARAM_TYPES as string[]).includes(raw)
@@ -45,7 +46,29 @@ function parseBool(raw: unknown): boolean | undefined {
   return undefined
 }
 
-function coerceDefault(type: ModuleParamType, raw: unknown, key: string): number | string | boolean {
+function parseIntList(raw: unknown, key: string): number[] {
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (trimmed.startsWith('[')) {
+      try {
+        return parseIntList(JSON.parse(trimmed), key)
+      } catch {
+        throw new Error(`Param '${key}' default must be an integer array`)
+      }
+    }
+    raw = trimmed.split(',').map((s) => s.trim()).filter((s) => s !== '')
+  }
+  if (!Array.isArray(raw)) throw new Error(`Param '${key}' default must be an integer array`)
+  const out: number[] = []
+  for (const item of raw) {
+    const n = typeof item === 'number' ? item : Number(item)
+    if (!Number.isInteger(n)) throw new Error(`Param '${key}' default must be an integer array`)
+    out.push(n)
+  }
+  return out
+}
+
+function coerceDefault(type: ModuleParamType, raw: unknown, key: string): TuningParamValue {
   if (type === 'bool') {
     const b = parseBool(raw)
     if (b === undefined) throw new Error(`Param '${key}' default must be a boolean`)
@@ -60,6 +83,9 @@ function coerceDefault(type: ModuleParamType, raw: unknown, key: string): number
     const n = typeof raw === 'number' ? raw : Number(raw)
     if (!Number.isFinite(n)) throw new Error(`Param '${key}' default must be a number`)
     return n
+  }
+  if (type === 'intList') {
+    return parseIntList(raw, key)
   }
   const s = String(raw ?? '').trim()
   if (!s && type === 'enum') throw new Error(`Param '${key}' default is required to be one of the options`)
@@ -87,16 +113,16 @@ export function normalizeParamSpec(raw: unknown, moduleId: string): ModuleParamS
   const spec: ModuleParamSpec = { key, type: typeRaw }
 
   if (obj.min !== undefined && obj.min !== null && obj.min !== '') {
-    if (typeRaw !== 'int' && typeRaw !== 'float') {
-      throw new Error(`Param '${key}' min is only valid for int or float`)
+    if (typeRaw !== 'int' && typeRaw !== 'float' && typeRaw !== 'intList') {
+      throw new Error(`Param '${key}' min is only valid for int, float, or intList`)
     }
     const min = Number(obj.min)
     if (!Number.isFinite(min)) throw new Error(`Param '${key}' min must be a number`)
     spec.min = min
   }
   if (obj.max !== undefined && obj.max !== null && obj.max !== '') {
-    if (typeRaw !== 'int' && typeRaw !== 'float') {
-      throw new Error(`Param '${key}' max is only valid for int or float`)
+    if (typeRaw !== 'int' && typeRaw !== 'float' && typeRaw !== 'intList') {
+      throw new Error(`Param '${key}' max is only valid for int, float, or intList`)
     }
     const max = Number(obj.max)
     if (!Number.isFinite(max)) throw new Error(`Param '${key}' max must be a number`)
@@ -163,7 +189,7 @@ export function formatParamSpec(spec: ModuleParamSpec): string {
   }
   if (spec.options?.length) bits.push(spec.options.join('|'))
   if (spec.required) bits.push('required')
-  if (spec.default !== undefined) bits.push(`default ${String(spec.default)}`)
+  if (spec.default !== undefined) bits.push(`default ${Array.isArray(spec.default) ? JSON.stringify(spec.default) : String(spec.default)}`)
   return bits.join(' ')
 }
 
@@ -213,6 +239,23 @@ function checkParamValue(spec: ModuleParamSpec, value: unknown, path: string): C
     }
     return issues
   }
+  if (spec.type === 'intList') {
+    if (!Array.isArray(value) || value.some((n) => !Number.isInteger(n))) {
+      issues.push(warningIssue(path, `Param '${spec.key}' must be an integer array`))
+      return issues
+    }
+    for (const n of value) {
+      if (spec.min !== undefined && n < spec.min) {
+        issues.push(warningIssue(path, `Param '${spec.key}' values must be >= ${spec.min}`))
+        break
+      }
+      if (spec.max !== undefined && n > spec.max) {
+        issues.push(warningIssue(path, `Param '${spec.key}' values must be <= ${spec.max}`))
+        break
+      }
+    }
+    return issues
+  }
   if (typeof value !== 'string') {
     issues.push(warningIssue(path, `Param '${spec.key}' must be a string`))
   }
@@ -221,7 +264,7 @@ function checkParamValue(spec: ModuleParamSpec, value: unknown, path: string): C
 
 export function validateParamsAgainstSpecs(
   specs: ModuleParamSpec[] | undefined,
-  params: Record<string, number | string | boolean> | undefined,
+  params: Record<string, import('../types/assetPipeline').TuningParamValue> | undefined,
   path: string
 ): ContentIssue[] {
   if (!specs || specs.length === 0) return []

@@ -682,7 +682,7 @@ export async function addModuleParamSpec(
     min?: number
     max?: number
     options?: string[]
-    default?: number | string | boolean
+    default?: number | string | boolean | number[]
     required?: boolean
   },
   options?: SlotCategoryWriteOptions

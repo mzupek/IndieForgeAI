@@ -28,6 +28,7 @@ import { requireGame } from './scope'
 import { assertRecordKey, isAliasRef, isUuid, normalizeRecordKey } from './keys'
 import { errorIssue, type ContentIssue, type NamedUser, warningIssue } from './issues'
 import { validateEncounterParamSpecs } from '../gameSettings/paramSpecs'
+import { lintCommBoardEncounter, lintHoverLockInRewards } from '../gameSettings/commBoard'
 import { validateEncounterLinks } from './encounterLinks'
 import {
   conditionNeverPasses,
@@ -697,6 +698,9 @@ export function validateEncounter(
   } catch (err) {
     issues.push(errorIssue(`${path}.key`, err instanceof Error ? err.message : String(err)))
   }
+
+  issues.push(...lintCommBoardEncounter(pipeline, encounter, path))
+  issues.push(...lintHoverLockInRewards(pipeline, encounter, path))
 
   return issues
 }

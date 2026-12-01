@@ -31,6 +31,7 @@ import { findRecord } from '../../shared/story/conditions'
 import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
 import { defaultSetSequence, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
+import { lintCommBoardAndChains, stampCommBoardExportFields } from '../../shared/gameSettings/commBoard'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -293,6 +294,10 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string)
   for (const issue of lintShardsAndSets(pipeline, gameId)) {
     const level = issue.level === 'error' ? 'error' : 'warning'
     addCheck(result.checks, result.errors, result.warnings, `shard:${issue.path}`, level, issue.message)
+  }
+  for (const issue of lintCommBoardAndChains(pipeline, gameId)) {
+    const level = issue.level === 'error' ? 'error' : 'warning'
+    addCheck(result.checks, result.errors, result.warnings, `comm:${issue.path}`, level, issue.message)
   }
   lintExportDamageMultiples(pipeline, gameId, result)
 
@@ -607,7 +612,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     worlds: inGame(pipeline.worlds),
     stages: inGame(pipeline.stages),
     regions: inGame(pipeline.regions),
-    encounters: inGame(pipeline.encounters),
+    encounters: inGame(pipeline.encounters).map((enc) => stampCommBoardExportFields(pipeline, enc)),
     enemies: inGame(pipeline.enemies),
     attackTables: inGame(pipeline.attackTables),
     npcs: inGame(pipeline.npcs),

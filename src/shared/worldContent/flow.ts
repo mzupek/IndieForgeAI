@@ -21,6 +21,7 @@ import { collectFlagUsageWarnings } from '../story/flags'
 import { triggersOf, validateTrigger } from '../story/triggers'
 import { lintPlayerLife } from '../gameSettings/playerLife'
 import { lintShardsAndSets } from '../story/shards'
+import { lintCommBoardAndChains } from '../gameSettings/commBoard'
 import { npcsInRegion, validateNpc } from '../story/npcs'
 import { storyCirclesOf, validateStoryCircle } from '../story/circles'
 
@@ -162,6 +163,7 @@ export function buildWorldFlow(pipeline: AssetPipelineProject, world: World): Wo
   attach(tree, collectFlagUsageWarnings(pipeline, world.gameId))
   attach(tree, lintPlayerLife(pipeline, world.gameId))
   attach(tree, lintShardsAndSets(pipeline, world.gameId))
+  attach(tree, lintCommBoardAndChains(pipeline, world.gameId))
   for (const trigger of triggersOf(pipeline, world.gameId)) {
     attach(tree, validateTrigger(pipeline, trigger, `triggers.${trigger.key || trigger.id}`))
   }

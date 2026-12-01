@@ -125,6 +125,7 @@ function testParamAndEnums() {
   assert.deepEqual(parseParamAssignment('rounds=3'), { key: 'rounds', value: 3 })
   assert.deepEqual(parseParamAssignment('open=true'), { key: 'open', value: true })
   assert.deepEqual(parseParamAssignment('label=lock'), { key: 'label', value: 'lock' })
+  assert.deepEqual(parseParamAssignment('sequenceLengths=[2,3,4]'), { key: 'sequenceLengths', value: [2, 3, 4] })
   assert.equal(parseStage('Beta'), 'Beta')
   assert.equal(parseMvpType('content'), 'content')
   assert.equal(parseMvpStatus('cut'), 'cut')

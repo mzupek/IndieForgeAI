@@ -77,6 +77,15 @@ function printOrJson(data: unknown, opts: CommonOpts, text: () => void): void {
   else text()
 }
 
+function parseIdList(raw: unknown): string[] | undefined {
+  if (raw === undefined || raw === null || raw === '') return undefined
+  if (Array.isArray(raw)) return raw.map((v) => String(v).trim()).filter(Boolean)
+  return String(raw)
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 function parseJsonArg(raw: string | undefined, label: string): unknown {
   if (raw === undefined || raw === '') return undefined
   try {
@@ -307,7 +316,10 @@ export function registerWorldContentCommands(program: Command): void {
         order: options.order !== undefined ? Number(options.order) : undefined,
         enemies: enemiesFromOptions(options),
         onWin: parseJsonArg(options.onWin, '--on-win') as EncounterInput['onWin'],
-        onLose: parseJsonArg(options.onLose, '--on-lose') as EncounterInput['onLose']
+        onLose: parseJsonArg(options.onLose, '--on-lose') as EncounterInput['onLose'],
+        lockInEncounterId: options.lockInEncounter,
+        lockInSetIds: parseIdList(options.lockInSets),
+        pattern: parseJsonArg(options.pattern, '--pattern') as EncounterInput['pattern']
       }
       return createEncounter(opts.game!, input, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
@@ -340,6 +352,17 @@ export function registerWorldContentCommands(program: Command): void {
         const raw = String(options.onLose)
         patch.onLose = raw.trim() === '' ? null : (parseJsonArg(options.onLose, '--on-lose') as EncounterInput['onLose'])
       }
+      if (options.lockInEncounter !== undefined) {
+        patch.lockInEncounterId = String(options.lockInEncounter).trim() || null
+      }
+      if (options.lockInSets !== undefined) {
+        const raw = String(options.lockInSets).trim()
+        patch.lockInSetIds = raw ? parseIdList(options.lockInSets) : null
+      }
+      if (options.pattern !== undefined) {
+        const raw = String(options.pattern).trim()
+        patch.pattern = raw ? (parseJsonArg(options.pattern, '--pattern') as EncounterInput['pattern']) : null
+      }
       return updateEncounter(opts.game!, id, patch, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
     remove: (id, opts) =>
@@ -363,7 +386,10 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--on-lose <json>', 'onLose effects JSON array')
         .option('--recommended-level <n>', 'Recommended level')
         .option('--stars <json>', 'JSON array of 0-3 stars')
-        .option('--order <n>', 'Sort order'),
+        .option('--order <n>', 'Sort order')
+        .option('--lock-in-encounter <id>', 'comm_board encounter id or @key for hover lock-in')
+        .option('--lock-in-sets <ids>', 'Comma-separated shard set ids or @keys')
+        .option('--pattern <json>', 'CommPatternSpec JSON'),
     updateFlags: (cmd) =>
       cmd
         .option('--stage <id>', 'Stage id or @key')
@@ -382,6 +408,9 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--recommended-level <n>', 'Recommended level')
         .option('--stars <json>', 'JSON array of 0-3 stars')
         .option('--order <n>', 'Sort order')
+        .option('--lock-in-encounter <id>', 'comm_board encounter id or @key (empty to clear)')
+        .option('--lock-in-sets <ids>', 'Comma-separated shard set ids or @keys (empty to clear)')
+        .option('--pattern <json>', 'CommPatternSpec JSON (empty to clear)')
   })
 
   const regionCmd = program.command('region').description('Manage regions (1c)')

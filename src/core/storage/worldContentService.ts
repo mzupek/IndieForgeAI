@@ -44,7 +44,7 @@ import {
 } from '@shared/worldContent/validate'
 import { buildWorldFlow, type WorldFlow } from '@shared/worldContent/flow'
 import { errorMessages, type ContentIssue } from '@shared/worldContent/issues'
-import { bindCondition, bindEffects } from '@shared/story/conditions'
+import { bindCondition, bindEffects, findRecord } from '@shared/story/conditions'
 import {
   applyContentBundleIsolated,
   type ApplyResult,
@@ -223,6 +223,9 @@ export interface EncounterInput {
   recommendedLevel?: number
   stars?: EncounterStar[]
   order?: number
+  lockInEncounterId?: string | null
+  lockInSetIds?: string[] | null
+  pattern?: import('@shared/types/assetPipeline').CommPatternSpec | null
 }
 
 export interface RegionInput {
@@ -587,6 +590,15 @@ function resolveEncounterRefs(
       encounter.difficultyProfileId = resolved.id
     }
   }
+  if (encounter.lockInEncounterId) {
+    const found = findRecord(pipeline.encounters || [], encounter.lockInEncounterId, gameId)
+    if (found) encounter.lockInEncounterId = found.id
+  }
+  if (encounter.lockInSetIds) {
+    encounter.lockInSetIds = encounter.lockInSetIds.map(
+      (id) => findRecord(pipeline.shardSets || [], id, gameId)?.id || id
+    )
+  }
   return issues
 }
 
@@ -623,6 +635,9 @@ export async function createEncounter(
     if (input.onWin && input.onWin.length) encounter.onWin = bindEffects(pipeline, gameId, input.onWin)
     if (input.onLose && input.onLose.length) encounter.onLose = bindEffects(pipeline, gameId, input.onLose)
     if (input.recommendedLevel !== undefined) encounter.recommendedLevel = input.recommendedLevel
+    if (input.lockInEncounterId) encounter.lockInEncounterId = input.lockInEncounterId
+    if (input.lockInSetIds && input.lockInSetIds.length) encounter.lockInSetIds = [...input.lockInSetIds]
+    if (input.pattern) encounter.pattern = input.pattern
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)
     const issues = [...refIssues, ...validateEncounter(pipeline, encounter)]
     throwIssues(issues)
@@ -682,6 +697,18 @@ export async function updateEncounter(
       const key = assertRecordKey(patch.key, 'Encounter')
       if (key) encounter.key = key
       else delete encounter.key
+    }
+    if (patch.lockInEncounterId !== undefined) {
+      if (patch.lockInEncounterId) encounter.lockInEncounterId = patch.lockInEncounterId
+      else delete encounter.lockInEncounterId
+    }
+    if (patch.lockInSetIds !== undefined) {
+      if (patch.lockInSetIds && patch.lockInSetIds.length) encounter.lockInSetIds = [...patch.lockInSetIds]
+      else delete encounter.lockInSetIds
+    }
+    if (patch.pattern !== undefined) {
+      if (patch.pattern) encounter.pattern = patch.pattern
+      else delete encounter.pattern
     }
     encounter.updatedAt = nowIso()
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)

@@ -61,7 +61,7 @@ export interface InteractionStub {
 export interface TuningProfile {
   id: string
   name: string
-  params: Record<string, number | string | boolean>
+  params: Record<string, TuningParamValue>
   notes?: string
 }
 
@@ -154,7 +154,9 @@ export interface ModuleKindParamDef {
   max?: number
 }
 
-export type ModuleParamType = 'int' | 'float' | 'bool' | 'enum' | 'string'
+export type ModuleParamType = 'int' | 'float' | 'bool' | 'enum' | 'string' | 'intList'
+
+export type TuningParamValue = number | string | boolean | number[]
 
 /** 2d: expected tuning params for an encounter module. Optional; default empty. */
 export interface ModuleParamSpec {
@@ -163,7 +165,7 @@ export interface ModuleParamSpec {
   min?: number
   max?: number
   options?: string[]
-  default?: number | string | boolean
+  default?: TuningParamValue
   required?: boolean
 }
 
@@ -1183,9 +1185,34 @@ export interface Encounter {
   recommendedLevel?: number
   stars: EncounterStar[]
   order: number
+  /**
+   * Hover chain: play this comm_board encounter after each successful run.
+   * Encounter field only (not a module paramSpec).
+   */
+  lockInEncounterId?: string
+  /** Shard set ids played in order. Winning run i implicitly grants set i. */
+  lockInSetIds?: string[]
+  /** Rounds and variations for a comm_board encounter. */
+  pattern?: CommPatternSpec
   schemaVersion: number
   createdAt: string
   updatedAt: string
+}
+
+export type PatternSequenceSource = 'authored' | 'randomized'
+
+export interface CommPatternRound {
+  index: number
+  variation?: string
+  sequenceSource?: PatternSequenceSource
+  sequence?: number[]
+}
+
+export interface CommPatternSpec {
+  rounds: number
+  defaultVariation?: string
+  defaultSequenceSource?: PatternSequenceSource
+  roundsSpec?: CommPatternRound[]
 }
 
 /**
@@ -1201,6 +1228,8 @@ export interface DifficultyProfile {
   playbackSpeed: number
   attackWeightScale: number
   hintCharges: number
+  /** Optional override of comm_board missDamage for this profile. 10 or 20. */
+  missDamage?: number
   notes?: string
   schemaVersion: number
   createdAt: string

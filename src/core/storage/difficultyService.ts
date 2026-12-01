@@ -28,6 +28,7 @@ export interface DifficultyProfileInput {
   playbackSpeed?: number
   attackWeightScale?: number
   hintCharges?: number
+  missDamage?: number | null
   notes?: string | null
 }
 
@@ -107,6 +108,7 @@ export async function createDifficultyProfile(
     const key = assertRecordKey(input.key, 'Difficulty profile')
     if (key) known.key = key
     if (input.notes) known.notes = String(input.notes)
+    if (input.missDamage !== undefined && input.missDamage !== null) known.missDamage = Number(input.missDamage)
     assertDifficultyKeyUnique(pipeline, gameId, known.key, known.id)
     throwIssues(validateDifficultyProfile(pipeline, known))
     if (options?.dryRun) return known
@@ -159,6 +161,10 @@ export async function updateDifficultyProfile(
     if (patch.notes !== undefined) {
       if (patch.notes) next.notes = String(patch.notes)
       else delete next.notes
+    }
+    if (patch.missDamage !== undefined) {
+      if (patch.missDamage === null || patch.missDamage === ('' as unknown)) delete next.missDamage
+      else next.missDamage = Number(patch.missDamage)
     }
     assertDifficultyKeyUnique(pipeline, gameId, next.key, next.id)
     throwIssues(validateDifficultyProfile(pipeline, next))

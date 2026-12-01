@@ -117,6 +117,7 @@ import {
 } from '../story/shards'
 import { bindStoryProfile, parseStoryProfile, validateStoryProfile } from '../story/profiles'
 import { ensureHeartContainersFlag, HEART_CONTAINERS_FLAG_KEY, lintPlayerLife, normalizePlayerLife, parsePlayerLife } from '../gameSettings/playerLife'
+import { lintCommBoardAndChains, parseCommPatternSpec } from '../gameSettings/commBoard'
 import { ensureGameSettings, normalizeModule } from '../gameSettings/encounterSettings'
 import { applyDefinitionMergePatch } from '../gameDefinition/definitionPatch'
 
@@ -1393,6 +1394,15 @@ export function applyContentBundle(
     const notes = optionalStr(p.input.notes) ?? existing?.notes
     if (notes) known.notes = notes
     if (p.input.notes === null || p.input.notes === '') delete known.notes
+    if (p.input.missDamage !== undefined) {
+      if (p.input.missDamage === null || p.input.missDamage === '') delete known.missDamage
+      else {
+        const n = Number(p.input.missDamage)
+        if (Number.isFinite(n)) known.missDamage = n
+      }
+    } else if (existing?.missDamage !== undefined) {
+      known.missDamage = existing.missDamage
+    }
     nextDifficulties.push(overlayRecord(existing, known))
   }
   for (const d of nextDifficulties) {
@@ -1639,11 +1649,48 @@ export function applyContentBundle(
       known.onLose = existing.onLose
     }
 
+    if (p.input.lockInEncounterId !== undefined) {
+      const raw = optionalStr(p.input.lockInEncounterId)
+      if (raw) {
+        const resolved =
+          lookupAlias(aliasMap, raw, 'encounter') ||
+          findRecord(pipeline.encounters || [], raw, gameId)?.id
+        known.lockInEncounterId = resolved || raw
+      }
+    } else if (existing?.lockInEncounterId) {
+      known.lockInEncounterId = existing.lockInEncounterId
+    }
+    if (p.input.lockInSetIds !== undefined) {
+      if (Array.isArray(p.input.lockInSetIds)) {
+        known.lockInSetIds = p.input.lockInSetIds.map((id) => {
+          const raw = String(id || '').trim()
+          return (
+            lookupAlias(aliasMap, raw, 'shardSet') ||
+            findRecord(pipeline.shardSets || [], raw, gameId)?.id ||
+            raw
+          )
+        })
+      }
+    } else if (existing?.lockInSetIds) {
+      known.lockInSetIds = existing.lockInSetIds
+    }
+    if (p.input.pattern !== undefined) {
+      if (p.input.pattern !== null && p.input.pattern !== '') {
+        const parsed = parseCommPatternSpec(p.input.pattern, `${path}.pattern`, issues)
+        if (parsed) known.pattern = parsed
+      }
+    } else if (existing?.pattern) {
+      known.pattern = existing.pattern
+    }
+
     const rec = overlayRecord(existing, known)
     if (p.input.enemies !== undefined && !known.enemies?.length) delete rec.enemies
     if (clearDifficulty) delete rec.difficultyProfileId
     if (p.input.onWin !== undefined && !known.onWin?.length) delete rec.onWin
     if (p.input.onLose !== undefined && !known.onLose?.length) delete rec.onLose
+    if (p.input.lockInEncounterId !== undefined && !known.lockInEncounterId) delete rec.lockInEncounterId
+    if (p.input.lockInSetIds !== undefined && !known.lockInSetIds?.length) delete rec.lockInSetIds
+    if (p.input.pattern !== undefined && !known.pattern) delete rec.pattern
     nextEncounters.push(rec)
   }
   for (const e of nextEncounters) {
@@ -2111,6 +2158,7 @@ export function applyContentBundle(
     issues.push(...validateShardSet(pipeline, rec, `shardSets[${p.index}]`))
   }
   issues.push(...lintShardSetMembership(pipeline, gameId))
+  issues.push(...lintCommBoardAndChains(pipeline, gameId))
   for (const p of storyCirclePlan) {
     const rec = pipeline.storyCircles.find((c) => c.id === p.id)!
     issues.push(...validateStoryCircle(pipeline, rec, `storyCircles[${p.index}]`))

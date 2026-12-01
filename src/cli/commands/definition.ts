@@ -499,7 +499,7 @@ function registerTuningCommands(parent: Command): void {
       if (!options.name) throw new Error('--name is required')
       let created: TuningProfile | undefined
       await saveMutated(opts.game as string, dir(opts), (current) => {
-        const params: Record<string, string | number | boolean> = {}
+        const params: Record<string, string | number | boolean | number[]> = {}
         for (const raw of options.param || []) {
           const { key, value } = parseParamAssignment(raw)
           params[key] = value

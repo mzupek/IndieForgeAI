@@ -738,7 +738,7 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
     .argument('<moduleId>', 'Module slug')
     .requiredOption('--game <id>', 'Game ID')
     .requiredOption('--key <key>', 'Param key (camelCase)')
-    .requiredOption('--type <type>', 'int | float | bool | enum | string')
+    .requiredOption('--type <type>', 'int | float | bool | enum | string | intList')
     .option('--min <n>', 'Minimum (int/float)')
     .option('--max <n>', 'Maximum (int/float)')
     .option('--options <list>', 'Comma-separated enum options')

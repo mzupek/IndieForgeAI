@@ -53,6 +53,7 @@ function inputFromOptions(options: Record<string, unknown>): DifficultyProfileIn
   if (options.playbackSpeed !== undefined) input.playbackSpeed = numOpt(options.playbackSpeed)
   if (options.attackWeightScale !== undefined) input.attackWeightScale = numOpt(options.attackWeightScale)
   if (options.hintCharges !== undefined) input.hintCharges = numOpt(options.hintCharges)
+  if (options.missDamage !== undefined) input.missDamage = numOpt(options.missDamage)
   if (options.notes !== undefined) input.notes = String(options.notes)
   return input
 }
@@ -66,6 +67,7 @@ function addWriteFlags(cmd: Command, required: boolean): Command {
     .option('--playback-speed <n>', 'Playback speed (> 0). Default 1 on create')
     .option('--attack-weight-scale <n>', 'Attack weight scale (> 0). Default 1 on create')
     .option('--hint-charges <n>', 'Hint charges (integer >= 0). Default 0 on create')
+    .option('--miss-damage <n>', 'Optional comm_board missDamage override (10 or 20)')
     .option('--notes <text>', 'Notes')
     .option('--dry-run', 'Validate without writing')
 }

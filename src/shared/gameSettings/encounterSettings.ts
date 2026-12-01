@@ -13,6 +13,7 @@ import type {
   ModuleParamSpec
 } from '../types/assetPipeline'
 import { assertCanRemoveParamSpec, normalizeParamSpecs } from './paramSpecs'
+import { applyCommBoardModuleDefaults, lintCommBoardModule } from './commBoard'
 import { emptyGameSettings, DEFAULT_ENCOUNTER_TYPES } from '../studio/schema'
 import { assertLabel, assertSettingsKey, normalizeSettingsKey } from './keys'
 import type { NamedUser } from '../worldContent/issues'
@@ -274,6 +275,13 @@ export function normalizeModule(input: {
   if (counters) def.counterKinds = counters
   const specs = normalizeParamSpecs(input.paramSpecs, id)
   if (specs) def.paramSpecs = specs
+  if (id === 'comm_board') {
+    const next = applyCommBoardModuleDefaults(def)
+    const issues = lintCommBoardModule(next)
+    const firstError = issues.find((i) => i.level === 'error')
+    if (firstError) throw new Error(firstError.message)
+    return next
+  }
   return def
 }
 
