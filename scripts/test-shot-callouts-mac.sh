@@ -24,6 +24,7 @@ echo "----------------------------------------"
 echo "Unit (tsx, no Electron)"
 echo "----------------------------------------"
 npx tsx src/shared/storyboard/callouts.test.ts
+npx tsx src/shared/storyboard/calloutShapes.test.ts
 npx tsx --tsconfig tsconfig.node.json src/core/storage/exportCallouts.test.ts
 npx tsx src/shared/storyboard/timelinePointer.test.ts
 npx tsx src/shared/storyboard/shotDuration.test.ts

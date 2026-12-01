@@ -1823,6 +1823,8 @@ forge shot callout remove --id <calloutId> [--json]
 
 `add` / `update` with `--json` print `{ "callout": {...}, "warnings": [...] }`.
 
+In the app (Storyboard editor): **+ Callout @ t** adds a speech bubble at the playhead. Callouts draw over the stage in the comic shape for their kind (rounded balloon with a wedge tail, yellow caption box, thought cloud with trailing dots) while the playhead is inside their range. In **Layout** mode click a callout to select it and drag it to place the anchor; a selected callout outside its range shows faded so it can still be placed. The **Callouts** track (bottom of the timeline) shows one bar per callout: drag the body to move, the edges to trim start/end. The inspector edits kind, text, speaker, tail target, start/duration, anchor, style key, font/palette and the dialogue + line link (picking a line fills the speaker when it resolves to a character). Delete with the inspector button or Delete/Backspace (with confirmation).
+
 ---
 
 ## Layer Management
