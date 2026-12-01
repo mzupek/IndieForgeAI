@@ -12,6 +12,7 @@ import { ContentApplyError } from '../worldContent/issues'
 import {
   applyGrantShard,
   defaultSetSequence,
+  exportFlagRef,
   exportShardRecord,
   ensureShardFlags,
   lintShardSetMembership,
@@ -283,6 +284,9 @@ function testExportFlagRefs(): void {
   const locked = pipeline.flags.find((f) => f.id === exported.lockedFlagId)
   assert.equal(collected?.key, 'shard_alpha')
   assert.equal(locked?.key, 'locked_shard_alpha')
+  assert.equal(exportFlagRef(pipeline, 'game-a', '@shard_alpha'), collected!.id)
+  assert.equal(exportFlagRef(pipeline, 'game-a', 'locked_shard_alpha'), locked!.id)
+  assert.equal(exportFlagRef(pipeline, 'game-a', '@missing_flag'), '@missing_flag')
 }
 
 function main(): void {

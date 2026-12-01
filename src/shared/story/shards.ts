@@ -14,7 +14,7 @@ import type {
 } from '../types/assetPipeline'
 import { assertRecordKey } from '../worldContent/keys'
 import { errorIssue, formatInUseError, warningIssue, type ContentIssue, type NamedUser } from '../worldContent/issues'
-import { findRecord, validateEffects } from './conditions'
+import { findRecord, resolveFlagRef, validateEffects } from './conditions'
 import { RECORD_SCHEMA_VERSION } from '../worldContent/validate'
 import { nowIso } from '../worldContent/keys'
 
@@ -539,8 +539,8 @@ export function exportFlagRef(
 ): string {
   const raw = String(flagId || '').trim()
   if (!raw) return ''
-  const flag = findRecord(pipeline.flags || [], raw, gameId)
-  return flag?.id || raw
+  const resolved = resolveFlagRef(pipeline, gameId, raw)
+  return resolved.id || raw
 }
 
 export function exportShardRecord(pipeline: AssetPipelineProject, shard: GameShard): GameShard {

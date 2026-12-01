@@ -11,6 +11,7 @@ import {
   hashCanonicalJson,
   omitEmptyCollections,
   pickStartWorldId,
+  stampValidation,
   validateExportV3
 } from './exportV3'
 
@@ -370,5 +371,168 @@ describe('export v3 helpers', () => {
   it('omits empty arrays from v3 collections', () => {
     const slim = omitEmptyCollections({ worlds: [], flags: [{ id: 'f' }], playerLife: undefined })
     assert.deepEqual(slim, { flags: [{ id: 'f' }] })
+  })
+
+  it('resolves @key and bare-key flag refs to flags[].id and does not mutate the studio', () => {
+    const flag = {
+      id: 'flag-passed-id',
+      gameId: 'game-a',
+      key: 'hover_passed',
+      name: 'Hover passed',
+      type: 'bool' as const,
+      default: false,
+      scope: 'game' as const,
+      schemaVersion: 2,
+      createdAt: now,
+      updatedAt: now
+    }
+    const set = {
+      id: 'set-pair-id',
+      gameId: 'game-a',
+      key: 'pair',
+      shardIds: [] as string[],
+      sequenceLength: 1,
+      major: true,
+      onLockIn: [{ setFlag: { flagId: '@hover_passed', value: true } }],
+      schemaVersion: 2,
+      createdAt: now,
+      updatedAt: now
+    }
+    const g = game({
+      settings: {
+        poseSlots: [],
+        assetCategories: [],
+        encounterTypes: [],
+        modules: [],
+        commBoard: {
+          startingPadCount: 1,
+          maxPadCount: 2,
+          pads: [
+            { index: 1, unlockedByDefault: true },
+            { index: 2, unlockedByDefault: false, unlocksOn: { setId: '@pair' } }
+          ],
+          powers: [
+            {
+              id: 'pow-1',
+              gameId: 'game-a',
+              key: 'boost',
+              name: 'Boost',
+              chargesPerEncounter: 1,
+              unlocksOn: { flagId: '@hover_passed' },
+              flagId: 'hover_passed',
+              schemaVersion: 2,
+              createdAt: now,
+              updatedAt: now
+            }
+          ]
+        }
+      }
+    })
+    const p = pipeline({
+      games: [g],
+      flags: [flag],
+      shardSets: [set],
+      triggers: [
+        {
+          id: 'trg-1',
+          gameId: 'game-a',
+          name: 'On lock',
+          kind: 'onShardLockIn',
+          sourceRef: '@pair',
+          once: false,
+          condition: { flag: { flagId: '@hover_passed', op: 'eq', value: true } },
+          effects: [{ setFlag: { flagId: '@hover_passed', value: true } }],
+          schemaVersion: 1,
+          createdAt: now,
+          updatedAt: now
+        }
+      ]
+    })
+    const collections = buildV3Collections(p, g)
+    const board = collections.settings?.commBoard
+    const power = board?.powers[0]
+    assert.equal(power?.flagId, 'flag-passed-id')
+    assert.equal(power?.unlocksOn?.flagId, 'flag-passed-id')
+    assert.equal(board?.pads[1]?.unlocksOn && 'setId' in board.pads[1]!.unlocksOn! && board.pads[1]!.unlocksOn.setId, 'set-pair-id')
+    assert.equal(collections.shardSets![0]!.onLockIn?.[0] && 'setFlag' in collections.shardSets![0]!.onLockIn![0]
+      ? collections.shardSets![0]!.onLockIn![0].setFlag.flagId
+      : '', 'flag-passed-id')
+    const trig = collections.triggers![0]!
+    assert.equal(trig.sourceRef, 'set-pair-id')
+    assert.equal(
+      trig.condition && 'flag' in trig.condition ? trig.condition.flag.flagId : '',
+      'flag-passed-id'
+    )
+    assert.equal(
+      'setFlag' in trig.effects[0]! ? trig.effects[0].setFlag.flagId : '',
+      'flag-passed-id'
+    )
+    assert.equal(g.settings?.commBoard?.powers[0]?.unlocksOn?.flagId, '@hover_passed')
+    assert.equal(g.settings?.commBoard?.powers[0]?.flagId, 'hover_passed')
+    assert.equal(set.onLockIn && 'setFlag' in set.onLockIn[0]! ? set.onLockIn[0].setFlag.flagId : '', '@hover_passed')
+    assert.equal(p.triggers[0]!.sourceRef, '@pair')
+    const result = validateExportV3(p, 'game-a')
+    assert.equal(result.errors.filter((m) => m.includes('exported flag ref') || m.includes("starts with '@'")).length, 0, result.errors)
+  })
+
+  it('errors when an exported flag ref still starts with @ or does not resolve to an id', () => {
+    const g = game({
+      settings: {
+        poseSlots: [],
+        assetCategories: [],
+        encounterTypes: [],
+        modules: [],
+        commBoard: {
+          startingPadCount: 1,
+          maxPadCount: 1,
+          pads: [{ index: 1, unlockedByDefault: true }],
+          powers: [
+            {
+              id: 'pow-1',
+              gameId: 'game-a',
+              key: 'boost',
+              name: 'Boost',
+              chargesPerEncounter: 1,
+              unlocksOn: { flagId: '@missing_flag' },
+              flagId: 'also_missing',
+              schemaVersion: 2,
+              createdAt: now,
+              updatedAt: now
+            }
+          ]
+        }
+      }
+    })
+    const p = pipeline({
+      games: [g],
+      shardSets: [
+        {
+          id: 'set-1',
+          gameId: 'game-a',
+          key: 'pair',
+          shardIds: [],
+          sequenceLength: 1,
+          major: true,
+          onLockIn: [{ setFlag: { flagId: '@still_alias', value: true } }],
+          schemaVersion: 2,
+          createdAt: now,
+          updatedAt: now
+        }
+      ]
+    })
+    const result = validateExportV3(p, 'game-a')
+    assert.ok(result.errors.some((m) => m.includes('@missing_flag') && m.includes("starts with '@'")), result.errors)
+    assert.ok(result.errors.some((m) => m.includes('also_missing') && m.includes('did not resolve to a flag id')), result.errors)
+    assert.ok(result.errors.some((m) => m.includes('@still_alias')), result.errors)
+  })
+
+  it('dedupes repeated validation warnings on the manifest stamp', () => {
+    const stamp = stampValidation(
+      { errors: ['boom', 'boom'], warnings: ['art missing', 'overlap', 'art missing'], checks: [] },
+      { errors: ['boom'], warnings: ['art missing', 'overlap'] }
+    )
+    assert.deepEqual(stamp.errors, ['boom'])
+    assert.deepEqual(stamp.warnings, ['art missing', 'overlap'])
+    assert.equal(stamp.ok, false)
   })
 })

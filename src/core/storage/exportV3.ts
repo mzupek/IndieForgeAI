@@ -30,7 +30,7 @@ import type {
 import { findRecord } from '../../shared/story/conditions'
 import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
-import { defaultSetSequence, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
+import { defaultSetSequence, exportFlagRef, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
 import { lintCommBoardAndChains, stampCommBoardExportFields } from '../../shared/gameSettings/commBoard'
 import {
   lintCommCampaign,
@@ -544,6 +544,11 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string)
     lintCondition(token.unlockedBy, `revealTokens.${token.key || token.id}.unlockedBy`, pipeline, gameId, result)
   }
 
+  const game = (pipeline.games || []).find((g) => g.id === gameId)
+  if (game) {
+    lintExportedRefs(buildV3Collections(pipeline, game), pipeline, gameId, result)
+  }
+
   if (result.errors.length === 0 && result.warnings.length === 0) {
     result.checks.push({ id: 'v3-ok', ok: true, level: 'warning', message: 'v3 ref and effect checks passed' })
   }
@@ -594,15 +599,201 @@ function lintExportDamageMultiples(pipeline: AssetPipelineProject, gameId: strin
   }
 }
 
+export function uniqueMessages(items: string[]): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const item of items) {
+    if (seen.has(item)) continue
+    seen.add(item)
+    out.push(item)
+  }
+  return out
+}
+
 export function stampValidation(result: V3ValidationResult, extra?: { errors?: string[]; warnings?: string[] }): ExportManifestValidationStamp {
-  const errors = [...(extra?.errors || []), ...result.errors]
-  const warnings = [...(extra?.warnings || []), ...result.warnings]
+  const errors = uniqueMessages([...(extra?.errors || []), ...result.errors])
+  const warnings = uniqueMessages([...(extra?.warnings || []), ...result.warnings])
   return {
     ok: errors.length === 0,
     at: new Date().toISOString(),
     errors,
     warnings,
     checks: result.checks
+  }
+}
+
+
+const FLAG_REF_KEYS = new Set(['flagId', 'collectedFlagId', 'lockedFlagId'])
+
+const SKIP_EXPORT_REF_KEYS = new Set([
+  'id',
+  'gameId',
+  'key',
+  'name',
+  'typeId',
+  'moduleId',
+  'kind',
+  'slot',
+  'category',
+  'file',
+  'image',
+  'notes',
+  'text',
+  'description',
+  'title',
+  'message'
+])
+
+type ExportRefRecord = { id: string; key?: string; gameId: string }
+
+function recordsForExportRef(
+  field: string,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  ctx?: { triggerKind?: string }
+): ExportRefRecord[] | undefined {
+  if (FLAG_REF_KEYS.has(field)) return pipeline.flags || []
+  if (field === 'setId' || field === 'lockInSetIds') return pipeline.shardSets || []
+  if (field === 'shardId' || field === 'shardIds') return pipeline.shards || []
+  if (field === 'tokenId') return pipeline.revealTokens || []
+  if (field === 'stageId') return pipeline.stages || []
+  if (field === 'encounterId' || field === 'lockInEncounterId') return pipeline.encounters || []
+  if (field === 'dialogueId' || field === 'defaultDialogueId') return pipeline.dialogues || []
+  if (field === 'sceneId' || field === 'lockInSceneId' || field === 'entrySceneId') return pipeline.scenes || []
+  if (field === 'regionId' || field === 'entryRegionId') return pipeline.regions || []
+  if (field === 'worldId') return pipeline.worlds || []
+  if (field === 'audioId' || field === 'toneAudioId') return pipeline.audioAssets || []
+  if (field === 'characterId') return pipeline.characters || []
+  if (field === 'mediaAssetId' || field === 'iconAssetId' || field === 'symbolAssetId') {
+    return pipeline.visualAssets || []
+  }
+  if (field === 'interactTriggerId') return pipeline.triggers || []
+  if (field === 'noiseProfileId') return pipeline.noiseProfiles || []
+  if (field === 'powerId') {
+    const game = (pipeline.games || []).find((g) => g.id === gameId)
+    return (game?.settings?.commBoard?.powers || []) as ExportRefRecord[]
+  }
+  if (field === 'sourceRef' && ctx?.triggerKind) {
+    const kind = ctx.triggerKind
+    if (kind === 'onEnterRegion') return pipeline.regions || []
+    if (kind === 'onStageEnter') return pipeline.stages || []
+    if (kind === 'onEncounterWin' || kind === 'onEncounterLose') return pipeline.encounters || []
+    if (kind === 'onDialogueEnd') return pipeline.dialogues || []
+    if (kind === 'onShardLockIn') return pipeline.shardSets || []
+    return undefined
+  }
+  return undefined
+}
+
+function resolveExportRef(
+  field: string,
+  raw: string,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  ctx?: { triggerKind?: string }
+): string {
+  const value = String(raw || '').trim()
+  if (!value) return raw
+  if (FLAG_REF_KEYS.has(field)) return exportFlagRef(pipeline, gameId, value)
+  const records = recordsForExportRef(field, pipeline, gameId, ctx)
+  if (!records) return value
+  const found = findRecord(records, value, gameId)
+  return found?.id || value
+}
+
+function isExportRefKey(key: string): boolean {
+  if (SKIP_EXPORT_REF_KEYS.has(key)) return false
+  if (FLAG_REF_KEYS.has(key) || key === 'sourceRef') return true
+  return /(?:Id|Ids|Ref)$/.test(key)
+}
+
+function triggerKindFrom(value: Record<string, unknown>, ctx?: { triggerKind?: string }): { triggerKind?: string } {
+  if (typeof value.kind === 'string' && 'sourceRef' in value) return { triggerKind: value.kind }
+  return ctx || {}
+}
+
+/** Resolve @key / key aliases to record ids on a copied export tree. Does not mutate studio records. */
+export function rewriteExportRefs<T>(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  value: T,
+  ctx?: { triggerKind?: string }
+): T {
+  const walk = (input: unknown, inner?: { triggerKind?: string }): unknown => {
+    if (input === null || input === undefined) return input
+    if (Array.isArray(input)) return input.map((item) => walk(item, inner))
+    if (typeof input !== 'object') return input
+    const obj = input as Record<string, unknown>
+    const nextCtx = triggerKindFrom(obj, inner)
+    const out: Record<string, unknown> = {}
+    for (const [key, val] of Object.entries(obj)) {
+      if (typeof val === 'string' && isExportRefKey(key)) {
+        out[key] = resolveExportRef(key, val, pipeline, gameId, nextCtx)
+      } else if (Array.isArray(val) && val.every((item) => typeof item === 'string') && isExportRefKey(key)) {
+        out[key] = val.map((item) => resolveExportRef(key, item, pipeline, gameId, nextCtx))
+      } else {
+        out[key] = walk(val, nextCtx)
+      }
+    }
+    return out
+  }
+  return walk(value, ctx) as T
+}
+
+function isResolvedFlagId(pipeline: AssetPipelineProject, gameId: string, raw: string): boolean {
+  const found = findRecord(pipeline.flags || [], raw, gameId)
+  return Boolean(found && found.id === raw)
+}
+
+/** Reject leftover @ aliases and flag refs that are not flags[].id on the exported tree. */
+export function lintExportedRefs(
+  exported: unknown,
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  result: V3ValidationResult,
+  path = ''
+): void {
+  if (exported === null || exported === undefined) return
+  if (Array.isArray(exported)) {
+    exported.forEach((item, i) => lintExportedRefs(item, pipeline, gameId, result, `${path}[${i}]`))
+    return
+  }
+  if (typeof exported !== 'object') return
+  for (const [key, val] of Object.entries(exported as Record<string, unknown>)) {
+    const nextPath = path ? `${path}.${key}` : key
+    const checkOne = (value: unknown, valuePath: string) => {
+      if (typeof value !== 'string') return
+      const raw = value.trim()
+      if (!raw) return
+      if (FLAG_REF_KEYS.has(key) && !isResolvedFlagId(pipeline, gameId, raw)) {
+        const kind = raw.startsWith('@') ? "still starts with '@'" : 'did not resolve to a flag id'
+        addCheck(
+          result.checks,
+          result.errors,
+          result.warnings,
+          `exportRef:${valuePath}`,
+          'error',
+          `${valuePath}: exported flag ref '${raw}' ${kind}`
+        )
+        return
+      }
+      if (isExportRefKey(key) && raw.startsWith('@')) {
+        addCheck(
+          result.checks,
+          result.errors,
+          result.warnings,
+          `exportRef:${valuePath}`,
+          'error',
+          `${valuePath}: exported ref '${raw}' still starts with '@'`
+        )
+      }
+    }
+    if (Array.isArray(val) && val.every((item) => typeof item === 'string')) {
+      val.forEach((item, i) => checkOne(item, `${nextPath}[${i}]`))
+    } else {
+      checkOne(val, nextPath)
+      lintExportedRefs(val, pipeline, gameId, result, nextPath)
+    }
   }
 }
 
@@ -745,7 +936,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     return row
   })
 
-  return {
+  return rewriteExportRefs(pipeline, gameId, {
     settings: buildSettings(game, pipeline),
     difficultyProfiles: inGame(pipeline.difficultyProfiles),
     worlds: inGame(pipeline.worlds).map((w) => stampWorldMapNodesForExport(pipeline, w)),
@@ -775,7 +966,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     themeSlots: definition?.themeSlots,
     audioAssets: inGame(pipeline.audioAssets).map(audioForExport),
     fonts: inGame(pipeline.fonts).map(fontForExport)
-  }
+  })
 }
 
 export function omitEmptyCollections<T extends Record<string, unknown>>(obj: T): T {
