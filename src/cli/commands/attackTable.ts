@@ -49,15 +49,18 @@ function collect(value: string, previous: string[]): string[] {
   return [...previous, value]
 }
 
-function parseKvList(items: string[] | undefined, label: string): Record<string, number> {
-  const out: Record<string, number> = {}
+function parseKvList(items: string[] | undefined, label: string): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {}
   for (const raw of items || []) {
     const idx = raw.indexOf('=')
-    if (idx <= 0) throw new Error(`${label} must be key=number, got '${raw}'`)
+    if (idx <= 0) throw new Error(`${label} must be key=value, got '${raw}'`)
     const key = raw.slice(0, idx).trim()
-    const n = Number(raw.slice(idx + 1).trim())
-    if (!key || !Number.isFinite(n)) throw new Error(`${label} must be key=number, got '${raw}'`)
-    out[key] = n
+    const value = raw.slice(idx + 1).trim()
+    if (!key) throw new Error(`${label} must be key=value, got '${raw}'`)
+    if (value === 'true') out[key] = true
+    else if (value === 'false') out[key] = false
+    else if (value !== '' && Number.isFinite(Number(value))) out[key] = Number(value)
+    else out[key] = value
   }
   return out
 }

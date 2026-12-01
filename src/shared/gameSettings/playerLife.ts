@@ -55,6 +55,9 @@ export function normalizePlayerLife(raw: PlayerLifeSettings | undefined | null):
   }
   const maxHearts = asInt(raw.maxHearts)
   if (maxHearts !== undefined) normalized.maxHearts = maxHearts
+  if (raw.continuePolicy && typeof raw.continuePolicy === 'object' && !Array.isArray(raw.continuePolicy)) {
+    normalized.continuePolicy = { ...raw.continuePolicy }
+  }
   return normalized
 }
 
@@ -87,6 +90,9 @@ export function parsePlayerLife(raw: unknown, path = 'settings.playerLife', issu
     } else {
       parsed.maxHearts = maxHearts
     }
+  }
+  if (obj.continuePolicy && typeof obj.continuePolicy === 'object' && !Array.isArray(obj.continuePolicy)) {
+    parsed.continuePolicy = obj.continuePolicy as PlayerLifeSettings['continuePolicy']
   }
   const more = validatePlayerLife(parsed, path)
   issues?.push(...more)

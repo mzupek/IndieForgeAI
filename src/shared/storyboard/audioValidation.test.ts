@@ -35,9 +35,10 @@ function audio(partial: Partial<AudioAsset> & Pick<AudioAsset, 'id' | 'gameId'>)
 }
 
 function testKindsAndExtensions() {
-  assert(AUDIO_KINDS.includes('music') && AUDIO_KINDS.includes('sfx'), 'kinds')
+  assert(AUDIO_KINDS.includes('music') && AUDIO_KINDS.includes('sfx') && AUDIO_KINDS.includes('noise'), 'kinds')
   assert(parseAudioKind('music') === 'music', 'music')
   assert(parseAudioKind('SFX') === 'sfx', 'sfx case')
+  assert(parseAudioKind('noise') === 'noise', 'noise')
   try {
     parseAudioKind('voice')
     throw new Error('expected throw')

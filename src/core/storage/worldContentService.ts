@@ -63,6 +63,16 @@ export interface WriteOptions {
   canon?: string
 }
 
+
+function resolveNoiseProfileId(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  raw: string | undefined | null
+): string | undefined {
+  if (!raw) return undefined
+  return findRecord(pipeline.noiseProfiles || [], raw, gameId)?.id || raw
+}
+
 function throwIssues(issues: ContentIssue[]): void {
   const errors = issues.filter((i) => i.level === 'error')
   if (errors.length) {
@@ -191,6 +201,8 @@ export interface WorldInput {
   key?: string
   description?: string
   order?: number
+  entrySceneId?: string | null
+  noiseProfileId?: string | null
 }
 
 export interface StageInput {
@@ -204,6 +216,7 @@ export interface StageInput {
   unlockCondition?: import('@shared/types/assetPipeline').Condition | null
   clearedBy?: string[] | null
   entryRegionId?: string | null
+  entrySceneId?: string | null
   entryAnchor?: string | null
   returnToNode?: string | null
 }
@@ -226,6 +239,10 @@ export interface EncounterInput {
   lockInEncounterId?: string | null
   lockInSetIds?: string[] | null
   pattern?: import('@shared/types/assetPipeline').CommPatternSpec | null
+  noiseProfileId?: string | null
+  continueReset?: import('@shared/types/assetPipeline').ContinueReset | null
+  playModeKey?: string | null
+  phases?: import('@shared/types/assetPipeline').EncounterPhase[] | null
 }
 
 export interface RegionInput {
@@ -285,6 +302,11 @@ export async function createWorld(
     const key = assertRecordKey(input.key, 'World')
     if (key) world.key = key
     if (input.description) world.description = input.description
+    if (input.entrySceneId) world.entrySceneId = input.entrySceneId
+    if (input.noiseProfileId) {
+      const resolved = resolveNoiseProfileId(pipeline, gameId, input.noiseProfileId)
+      if (resolved) world.noiseProfileId = resolved
+    }
     throwIssues(validateWorld(pipeline, world))
     if (options?.dryRun) return world
     pipeline.worlds.push(world)
@@ -312,6 +334,17 @@ export async function updateWorld(
       const key = assertRecordKey(patch.key, 'World')
       if (key) world.key = key
       else delete world.key
+    }
+    if (patch.entrySceneId !== undefined) {
+      if (patch.entrySceneId) world.entrySceneId = patch.entrySceneId
+      else delete world.entrySceneId
+    }
+    if (patch.noiseProfileId !== undefined) {
+      if (patch.noiseProfileId) {
+        const resolved = resolveNoiseProfileId(pipeline, gameId, patch.noiseProfileId)
+        if (resolved) world.noiseProfileId = resolved
+        else delete world.noiseProfileId
+      } else delete world.noiseProfileId
     }
     world.updatedAt = nowIso()
     throwIssues(validateWorld(pipeline, world))
@@ -527,6 +560,10 @@ function applyStageLinkPatch(
       stage.entryRegionId = region.id
     }
   }
+  if (patch.entrySceneId !== undefined) {
+    if (!patch.entrySceneId) delete stage.entrySceneId
+    else stage.entrySceneId = String(patch.entrySceneId).trim()
+  }
   if (patch.entryAnchor !== undefined) {
     if (!patch.entryAnchor) delete stage.entryAnchor
     else stage.entryAnchor = String(patch.entryAnchor).trim()
@@ -599,6 +636,10 @@ function resolveEncounterRefs(
       (id) => findRecord(pipeline.shardSets || [], id, gameId)?.id || id
     )
   }
+  if (encounter.noiseProfileId) {
+    const found = findRecord(pipeline.noiseProfiles || [], encounter.noiseProfileId, gameId)
+    if (found) encounter.noiseProfileId = found.id
+  }
   return issues
 }
 
@@ -638,6 +679,10 @@ export async function createEncounter(
     if (input.lockInEncounterId) encounter.lockInEncounterId = input.lockInEncounterId
     if (input.lockInSetIds && input.lockInSetIds.length) encounter.lockInSetIds = [...input.lockInSetIds]
     if (input.pattern) encounter.pattern = input.pattern
+    if (input.noiseProfileId) encounter.noiseProfileId = input.noiseProfileId
+    if (input.continueReset) encounter.continueReset = input.continueReset
+    if (input.playModeKey) encounter.playModeKey = input.playModeKey
+    if (input.phases && input.phases.length) encounter.phases = input.phases
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)
     const issues = [...refIssues, ...validateEncounter(pipeline, encounter)]
     throwIssues(issues)
@@ -709,6 +754,22 @@ export async function updateEncounter(
     if (patch.pattern !== undefined) {
       if (patch.pattern) encounter.pattern = patch.pattern
       else delete encounter.pattern
+    }
+    if (patch.noiseProfileId !== undefined) {
+      if (patch.noiseProfileId) encounter.noiseProfileId = patch.noiseProfileId
+      else delete encounter.noiseProfileId
+    }
+    if (patch.continueReset !== undefined) {
+      if (patch.continueReset) encounter.continueReset = patch.continueReset
+      else delete encounter.continueReset
+    }
+    if (patch.playModeKey !== undefined) {
+      if (patch.playModeKey) encounter.playModeKey = patch.playModeKey
+      else delete encounter.playModeKey
+    }
+    if (patch.phases !== undefined) {
+      if (patch.phases && patch.phases.length) encounter.phases = patch.phases
+      else delete encounter.phases
     }
     encounter.updatedAt = nowIso()
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)

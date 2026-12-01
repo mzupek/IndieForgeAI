@@ -219,6 +219,8 @@ export interface ExportManifest {
   visualAssets?: ExportManifestVisualAsset[]
   audioAssets?: ExportManifestAudioAsset[]
   fonts?: ExportManifestFont[]
+  noiseProfiles?: import('./assetPipeline').NoiseProfile[]
+  themeSlots?: import('./assetPipeline').ThemeSlot[]
 }
 
 /** Pre-export validation stamp (v3). */
@@ -245,6 +247,8 @@ export interface ExportManifestGameSettings {
   modules: import('./assetPipeline').GameSettings['modules']
   revealTokenLabel?: string
   playerLife?: ExportManifestPlayerLife
+  playModes?: import('./assetPipeline').PlayMode[]
+  commBoard?: import('./assetPipeline').CommBoardSettings
 }
 
 /**
@@ -290,7 +294,7 @@ export interface ExportManifestVisualAsset {
 export interface ExportManifestAudioAsset {
   id: string
   name: string
-  kind: 'music' | 'sfx'
+  kind: 'music' | 'sfx' | 'noise'
   /** Package-relative path (Forge studio field is `file`). */
   file: string
   sha256?: string

@@ -30,6 +30,7 @@ import { registerDialogueCommands } from './commands/dialogue'
 import { registerStoryCircleCommands } from './commands/storyCircle'
 import { registerRevealTokenCommands } from './commands/revealToken'
 import { registerShardCommands } from './commands/shard'
+import { registerNoiseProfileCommands, registerPowerCommands } from './commands/commCampaign' 
 import { registerStoryTemplateCommands } from './commands/storyTemplate'
 import * as asset from './commands/asset'
 import * as assetState from './commands/asset-state'
@@ -454,6 +455,8 @@ registerDialogueCommands(program)
 registerStoryCircleCommands(program)
 registerRevealTokenCommands(program)
 registerShardCommands(program)
+registerPowerCommands(program)
+registerNoiseProfileCommands(program)
 registerStoryTemplateCommands(program)
 
 program.parse()

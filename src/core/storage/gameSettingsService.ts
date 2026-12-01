@@ -812,6 +812,11 @@ export async function setPlayerLife(
   } else if (base.maxHearts !== undefined && !('maxHearts' in patch && patch.maxHearts == null)) {
     merged.maxHearts = base.maxHearts
   }
+  if (patch.continuePolicy !== undefined) {
+    merged.continuePolicy = patch.continuePolicy as PlayerLifeSettings['continuePolicy']
+  } else if (base.continuePolicy) {
+    merged.continuePolicy = base.continuePolicy
+  }
   const issues = validatePlayerLife(merged)
   const err = issues.find((i) => i.level === 'error')
   if (err) throw new Error(err.message)

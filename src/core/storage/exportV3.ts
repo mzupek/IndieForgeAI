@@ -32,6 +32,14 @@ import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
 import { defaultSetSequence, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
 import { lintCommBoardAndChains, stampCommBoardExportFields } from '../../shared/gameSettings/commBoard'
+import {
+  lintCommCampaign,
+  stampCommBoardForExport,
+  stampContinuePolicyForExport,
+  stampWorldMapNodesForExport
+} from '../../shared/gameSettings/commCampaign'
+import { applyMemoryPadAttackKindDefaults } from '../../shared/gameSettings/memoryPad'
+import { DEFAULT_PLAY_MODES } from '../../shared/gameSettings/commCampaign'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -296,6 +304,9 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string)
     addCheck(result.checks, result.errors, result.warnings, `shard:${issue.path}`, level, issue.message)
   }
   for (const issue of lintCommBoardAndChains(pipeline, gameId)) {
+    addCheck(result.checks, result.errors, result.warnings, `comm:${issue.path}`, issue.level, issue.message)
+  }
+  for (const issue of lintCommCampaign(pipeline, gameId)) {
     const level = issue.level === 'error' ? 'error' : 'warning'
     addCheck(result.checks, result.errors, result.warnings, `comm:${issue.path}`, level, issue.message)
   }
@@ -475,22 +486,28 @@ export function stampValidation(result: V3ValidationResult, extra?: { errors?: s
   }
 }
 
-export function buildSettings(game: Game): ExportManifestGameSettings | undefined {
+export function buildSettings(game: Game, pipeline?: AssetPipelineProject): ExportManifestGameSettings | undefined {
   const settings = game.settings
   if (!settings) return undefined
   const out: ExportManifestGameSettings = {
     poseSlots: settings.poseSlots || [],
     assetCategories: settings.assetCategories || [],
     encounterTypes: settings.encounterTypes || [],
-    modules: settings.modules || []
+    modules: (settings.modules || []).map((m) => applyMemoryPadAttackKindDefaults(m))
   }
   if (settings.revealTokenLabel !== undefined) out.revealTokenLabel = settings.revealTokenLabel
-  if (settings.playerLife) {
-    const life: ExportManifestPlayerLife = {
-      ...settings.playerLife,
+  const life = stampContinuePolicyForExport(game)
+  if (life) {
+    const stamped: ExportManifestPlayerLife = {
+      ...life,
       newContainerArrivesFull: true
     }
-    out.playerLife = life
+    out.playerLife = stamped
+  }
+  if (settings.playModes?.length) out.playModes = settings.playModes
+  else if (life) out.playModes = DEFAULT_PLAY_MODES
+  if (settings.commBoard) {
+    out.commBoard = pipeline ? stampCommBoardForExport(pipeline, game) : settings.commBoard
   }
   return out
 }
@@ -593,6 +610,8 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
   visualAssets?: ExportManifestVisualAsset[]
   audioAssets?: ExportManifestAudioAsset[]
   fonts?: ExportManifestFont[]
+  noiseProfiles?: AssetPipelineProject['noiseProfiles']
+  themeSlots?: AssetPipelineProject['gameDefinitions'][number]['themeSlots']
 } {
   const gameId = game.id
   const inGame = <T extends { gameId: string }>(rows: T[] | undefined): T[] =>
@@ -607,9 +626,9 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
   })
 
   return {
-    settings: buildSettings(game),
+    settings: buildSettings(game, pipeline),
     difficultyProfiles: inGame(pipeline.difficultyProfiles),
-    worlds: inGame(pipeline.worlds),
+    worlds: inGame(pipeline.worlds).map((w) => stampWorldMapNodesForExport(pipeline, w)),
     stages: inGame(pipeline.stages),
     regions: inGame(pipeline.regions),
     encounters: inGame(pipeline.encounters).map((enc) => stampCommBoardExportFields(pipeline, enc)),
@@ -632,6 +651,8 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     tuningProfiles: definition?.tuningProfiles,
     scenes: scenes.length > 0 ? scenes : undefined,
     visualAssets: inGame(pipeline.visualAssets).map((a) => visualForExport(a, pipeline)),
+    noiseProfiles: inGame(pipeline.noiseProfiles),
+    themeSlots: definition?.themeSlots,
     audioAssets: inGame(pipeline.audioAssets).map(audioForExport),
     fonts: inGame(pipeline.fonts).map(fontForExport)
   }

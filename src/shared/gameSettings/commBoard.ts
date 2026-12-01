@@ -541,14 +541,15 @@ export function lintCommBoardAndChains(pipeline: AssetPipelineProject, gameId: s
 export function stampCommBoardExportFields(
   pipeline: AssetPipelineProject,
   encounter: Encounter
-): Encounter & { missDamage?: number; missFeedback?: string; missSpendsLife?: boolean; retryAttempts?: number } {
+): Encounter & { missDamage?: number; missFeedback?: string; missSpendsLife?: boolean; retryAttempts?: number; continueReset: 'worldStart' } {
   const out: Encounter & {
     missDamage?: number
     missFeedback?: string
     missSpendsLife?: boolean
     retryAttempts?: number
-  } = { ...encounter }
-  if (!isCommBoardModule(encounter.moduleId) && !encounter.lockInSetIds?.length) return out
+    continueReset: 'worldStart'
+  } = { ...encounter, continueReset: encounter.continueReset === 'worldStart' ? 'worldStart' : 'worldStart' }
+  if (!isCommBoardModule(encounter.moduleId) && !encounter.lockInSetIds?.length && !encounter.phases?.length) return out
   const params = tuningParamsOf(pipeline, encounter)
   if (isCommBoardModule(encounter.moduleId)) {
     const spends = paramBool(params, 'missSpendsLife', true)

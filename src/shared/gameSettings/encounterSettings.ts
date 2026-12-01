@@ -14,6 +14,7 @@ import type {
 } from '../types/assetPipeline'
 import { assertCanRemoveParamSpec, normalizeParamSpecs } from './paramSpecs'
 import { applyCommBoardModuleDefaults, lintCommBoardModule } from './commBoard'
+import { applyMemoryPadAttackKindDefaults, normalizeKindParamType } from './memoryPad'
 import { emptyGameSettings, DEFAULT_ENCOUNTER_TYPES } from '../studio/schema'
 import { assertLabel, assertSettingsKey, normalizeSettingsKey } from './keys'
 import type { NamedUser } from '../worldContent/issues'
@@ -37,11 +38,8 @@ export function normalizeKindParamDef(raw: unknown, kindKey: string): ModuleKind
   }
   const obj = raw as Record<string, unknown>
   const key = assertWinConditionKey(String(obj.key ?? ''), 'Attack kind param')
-  const type = String(obj.type ?? 'number').trim()
-  if (type !== 'number') {
-    throw new Error(`Attack kind '${kindKey}' param '${key}' type must be 'number'`)
-  }
-  const def: ModuleKindParamDef = { key, type: 'number' }
+  const type = normalizeKindParamType(String(obj.type ?? 'number'))
+  const def: ModuleKindParamDef = { key, type }
   if (obj.min !== undefined && obj.min !== null && obj.min !== '') {
     const min = Number(obj.min)
     if (!Number.isFinite(min)) throw new Error(`Attack kind '${kindKey}' param '${key}' min must be a number`)
@@ -54,6 +52,12 @@ export function normalizeKindParamDef(raw: unknown, kindKey: string): ModuleKind
   }
   if (def.min !== undefined && def.max !== undefined && def.min > def.max) {
     throw new Error(`Attack kind '${kindKey}' param '${key}' min cannot be greater than max`)
+  }
+  if (Array.isArray(obj.options)) def.options = obj.options.map((v) => String(v))
+  if (obj.required !== undefined) def.required = Boolean(obj.required)
+  if (obj.default !== undefined) def.default = obj.default as ModuleKindParamDef['default']
+  if (type === 'enum' && !def.options?.length) {
+    throw new Error(`Attack kind '${kindKey}' param '${key}' enum requires options`)
   }
   return def
 }
@@ -282,6 +286,7 @@ export function normalizeModule(input: {
     if (firstError) throw new Error(firstError.message)
     return next
   }
+  if (id === 'memory_pad') return applyMemoryPadAttackKindDefaults(def)
   return def
 }
 

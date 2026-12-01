@@ -57,7 +57,7 @@ export interface AttackRowInput {
   label?: string
   telegraph?: string
   kind?: string
-  params?: Record<string, number>
+  params?: Record<string, string | number | boolean>
   damage?: number | null
   weight?: number
   minRound?: number | null

@@ -52,7 +52,10 @@ const EFFECT_KEYS = [
   'grantRevealToken',
   'grantShard',
   'refillLife',
-  'addHeartContainer'
+  'addHeartContainer',
+  'addPad',
+  'unlockPower',
+  'addPowerCharges'
 ] as const
 
 export type EffectLocationKind =
@@ -320,6 +323,48 @@ export function parseEffect(raw: unknown, path: string, issues: ContentIssue[]):
     }
     return { addHeartContainer: { count } }
   }
+  if (kind === 'addPad') {
+    const inner = asRecord(obj.addPad)
+    const hasCount = inner && inner.count !== undefined && inner.count !== null && inner.count !== ''
+    const hasIndex = inner && inner.padIndex !== undefined && inner.padIndex !== null && inner.padIndex !== ''
+    if (!inner || (hasCount && hasIndex) || (!hasCount && !hasIndex)) {
+      issues.push(errorIssue(`${path}.addPad`, 'addPad must be { count } or { padIndex }'))
+      return undefined
+    }
+    if (hasCount) {
+      const count = Number(inner.count)
+      if (!Number.isInteger(count) || count < 1) {
+        issues.push(errorIssue(`${path}.addPad.count`, 'addPad.count must be an integer >= 1'))
+        return undefined
+      }
+      return { addPad: { count } }
+    }
+    const padIndex = Number(inner.padIndex)
+    if (!Number.isInteger(padIndex) || padIndex < 1) {
+      issues.push(errorIssue(`${path}.addPad.padIndex`, 'addPad.padIndex must be an integer >= 1'))
+      return undefined
+    }
+    return { addPad: { padIndex } }
+  }
+  if (kind === 'unlockPower') {
+    const inner = asRecord(obj.unlockPower)
+    const powerId = String(inner?.powerId ?? '').trim()
+    if (!powerId) {
+      issues.push(errorIssue(`${path}.unlockPower`, 'unlockPower must be { powerId }'))
+      return undefined
+    }
+    return { unlockPower: { powerId } }
+  }
+  if (kind === 'addPowerCharges') {
+    const inner = asRecord(obj.addPowerCharges)
+    const powerId = String(inner?.powerId ?? '').trim()
+    const count = Number(inner?.count)
+    if (!powerId || !Number.isInteger(count) || count < 1) {
+      issues.push(errorIssue(`${path}.addPowerCharges`, 'addPowerCharges must be { powerId, count } with count >= 1'))
+      return undefined
+    }
+    return { addPowerCharges: { powerId, count } }
+  }
   const inner = asRecord(obj.moveToRegion)
   const regionId = String(inner?.regionId ?? '').trim()
   if (!regionId) {
@@ -550,6 +595,39 @@ function validateEffect(
     }
     return issues
   }
+  if ('addPad' in effect) {
+    const spec = effect.addPad
+    if ('count' in spec && 'padIndex' in spec) {
+      issues.push(errorIssue(`${path}.addPad`, 'addPad cannot set both count and padIndex'))
+    }
+    const board = (pipeline.games || []).find((g) => g.id === gameId)?.settings?.commBoard
+    if (!board) {
+      issues.push(errorIssue(`${path}.addPad`, 'addPad requires settings.commBoard'))
+      return issues
+    }
+    if ('count' in spec) {
+      if (!Number.isInteger(spec.count) || spec.count < 1) {
+        issues.push(errorIssue(`${path}.addPad.count`, 'count must be an integer >= 1'))
+      } else if (spec.count > board.pads.filter((p) => !p.unlockedByDefault).length) {
+        issues.push(errorIssue(`${path}.addPad.count`, `addPad would exceed maxPadCount ${board.maxPadCount}`))
+      }
+    } else if (!board.pads.some((p) => p.index === spec.padIndex)) {
+      issues.push(errorIssue(`${path}.addPad.padIndex`, `padIndex ${spec.padIndex} is out of range`))
+    }
+    return issues
+  }
+  if ('unlockPower' in effect || 'addPowerCharges' in effect) {
+    const powerId = 'unlockPower' in effect ? effect.unlockPower.powerId : effect.addPowerCharges.powerId
+    const field = 'unlockPower' in effect ? 'unlockPower' : 'addPowerCharges'
+    const board = (pipeline.games || []).find((g) => g.id === gameId)?.settings?.commBoard
+    const raw = String(powerId || '').trim().replace(/^@/, '')
+    const power = (board?.powers || []).find((p) => p.id === raw || p.key === raw || p.key === raw.replace(/^power:/, ''))
+    if (!power) issues.push(errorIssue(`${path}.${field}.powerId`, `Power '${powerId}' was not found`))
+    if ('addPowerCharges' in effect && (!Number.isInteger(effect.addPowerCharges.count) || effect.addPowerCharges.count < 1)) {
+      issues.push(errorIssue(`${path}.addPowerCharges.count`, 'count must be an integer >= 1'))
+    }
+    return issues
+  }
   return issues
 }
 
@@ -626,6 +704,11 @@ export function summarizeEffect(pipeline: AssetPipelineProject, gameId: string, 
     const n = effect.addHeartContainer.count
     return `add ${n} heart container${n === 1 ? '' : 's'}`
   }
+  if ('addPad' in effect) {
+    return 'count' in effect.addPad ? `add ${effect.addPad.count} pad(s)` : `unlock pad ${effect.addPad.padIndex}`
+  }
+  if ('unlockPower' in effect) return `unlock power ${effect.unlockPower.powerId}`
+  if ('addPowerCharges' in effect) return `add ${effect.addPowerCharges.count} power charge(s)`
   return 'return to world map'
 }
 
@@ -825,7 +908,7 @@ export function mapCondition(
 export function mapEffects(
   effects: Effect[] | undefined,
   mapId: (
-    kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard',
+    kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard' | 'power',
     id: string
   ) => string | undefined
 ): Effect[] {
@@ -874,6 +957,17 @@ export function mapEffects(
           shardId: mapId('shard', effect.grantShard.shardId) || effect.grantShard.shardId
         }
       })
+    } else if ('unlockPower' in effect) {
+      out.push({
+        unlockPower: { powerId: mapId('power', effect.unlockPower.powerId) || effect.unlockPower.powerId }
+      })
+    } else if ('addPowerCharges' in effect) {
+      out.push({
+        addPowerCharges: {
+          powerId: mapId('power', effect.addPowerCharges.powerId) || effect.addPowerCharges.powerId,
+          count: effect.addPowerCharges.count
+        }
+      })
     } else {
       out.push(effect)
     }
@@ -884,7 +978,7 @@ export function mapEffects(
 function resolveBoundId(
   pipeline: AssetPipelineProject,
   gameId: string,
-  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard',
+  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard' | 'power',
   id: string
 ): string | undefined {
   if (kind === 'flag') return resolveFlagRef(pipeline, gameId, id).id
@@ -894,6 +988,14 @@ function resolveBoundId(
   if (kind === 'scene') return findRecord(pipeline.scenes || [], id, gameId)?.id
   if (kind === 'revealToken') return findRecord(pipeline.revealTokens || [], id, gameId)?.id
   if (kind === 'shard') return findRecord(pipeline.shards || [], id, gameId)?.id
+  if (kind === 'power') {
+    const raw = String(id || '').trim().replace(/^@/, '')
+    const board = (pipeline.games || []).find((g) => g.id === gameId)?.settings?.commBoard
+    const power = (board?.powers || []).find(
+      (p) => p.id === raw || p.key === raw || p.key === raw.replace(/^power:/, '')
+    )
+    return power?.id
+  }
   return id
 }
 

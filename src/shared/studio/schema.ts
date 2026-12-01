@@ -110,6 +110,9 @@ export function normalizeStudioInMemory(studio: StudioFile): StudioFile {
   p.dialogues = ensureArray(p.dialogues)
   p.storyCircles = ensureArray(p.storyCircles)
   p.revealTokens = ensureArray(p.revealTokens)
+  p.shards = ensureArray(p.shards)
+  p.shardSets = ensureArray(p.shardSets)
+  p.noiseProfiles = ensureArray(p.noiseProfiles)
 
   // Optional playerLife fields are filled in memory when the object exists.
   // Games without playerLife stay unchanged (no invent, no schema bump).

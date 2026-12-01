@@ -118,6 +118,14 @@ import {
 import { bindStoryProfile, parseStoryProfile, validateStoryProfile } from '../story/profiles'
 import { ensureHeartContainersFlag, HEART_CONTAINERS_FLAG_KEY, lintPlayerLife, normalizePlayerLife, parsePlayerLife } from '../gameSettings/playerLife'
 import { lintCommBoardAndChains, parseCommPatternSpec } from '../gameSettings/commBoard'
+import {
+  ensureCommPadsFlag,
+  lintCommCampaign,
+  normalizeCommBoardSettings,
+  parseEncounterPhases
+} from '../gameSettings/commCampaign'
+import { findNoiseProfile } from '../gameSettings/commCampaign'
+
 import { ensureGameSettings, normalizeModule } from '../gameSettings/encounterSettings'
 import { applyDefinitionMergePatch } from '../gameDefinition/definitionPatch'
 
@@ -211,6 +219,7 @@ function seedAliasMap(pipeline: AssetPipelineProject, gameId: string): Record<st
   for (const t of revealTokensOf(pipeline, gameId)) add('revealToken', t.key, t.id)
   for (const s of shardsOf(pipeline, gameId)) add('shard', s.key, s.id)
   for (const s of shardSetsOf(pipeline, gameId)) add('shardSet', s.key, s.id)
+  for (const n of (pipeline.noiseProfiles || []).filter((x) => x.gameId === gameId)) add('noiseProfile', n.key, n.id)
   for (const c of (pipeline.characters || []).filter((x) => x.gameId === gameId)) {
     add('character', c.key, c.id)
   }
@@ -520,7 +529,7 @@ function resolveIdList(
 }
 
 function resolveStoryId(
-  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard' | 'shardSet',
+  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard' | 'shardSet' | 'power',
   raw: string,
   pipeline: AssetPipelineProject,
   gameId: string,
@@ -556,6 +565,12 @@ function resolveStoryId(
       const found = findRecord(pipeline.shardSets || [], value, gameId)
       return found ? { id: found.id } : { error: `Shard set '${value}' was not found` }
     })
+  }
+  if (kind === 'power') {
+    const board = requireGame(pipeline, gameId).settings?.commBoard
+    const key = String(raw || '').trim().replace(/^@/, '')
+    const power = (board?.powers || []).find((p) => p.id === key || p.key === key || p.key === key.replace(/^power:/, ''))
+    return power?.id || lookupAlias(aliasMap, raw, 'power')
   }
   const mapped =
     kind === 'scene' ? 'scene' : kind === 'region' ? 'region' : kind === 'stage' ? 'stage' : 'encounter'
@@ -660,6 +675,23 @@ function applyIncomingSettingsAndDefinition(
         } catch (err) {
           issues.push(errorIssue(`settings.modules[${i}]`, err instanceof Error ? err.message : String(err)))
         }
+      }
+    }
+    if (bundle.settings.playModes !== undefined) {
+      if (Array.isArray(bundle.settings.playModes)) {
+        settings.playModes = (bundle.settings.playModes as { key?: string; name?: string; default?: boolean }[]).map((m) => ({
+          key: String(m.key || '').trim(),
+          name: String(m.name || m.key || '').trim(),
+          ...(m.default ? { default: true } : {})
+        })).filter((m) => m.key)
+      }
+    }
+    if (bundle.settings.commBoard !== undefined) {
+      const { board, issues: boardIssues } = normalizeCommBoardSettings(bundle.settings.commBoard, 'settings.commBoard')
+      issues.push(...boardIssues)
+      if (board) {
+        settings.commBoard = board
+        ensureCommPadsFlag(pipeline, gameId, board.startingPadCount)
       }
     }
     const after = settings
@@ -912,8 +944,21 @@ export function applyContentBundle(
     if (key) known.key = key
     const description = optionalStr(p.input.description) ?? existing?.description
     if (description) known.description = description
+    const entrySceneId = optionalStr(p.input.entrySceneId) ?? existing?.entrySceneId
+    if (entrySceneId) {
+      const aliased = lookupAlias(aliasMap, entrySceneId, 'scene')
+      known.entrySceneId = aliased || entrySceneId
+    }
+    const noiseProfileId = optionalStr(p.input.noiseProfileId) ?? existing?.noiseProfileId
+    if (noiseProfileId) {
+      const aliased = lookupAlias(aliasMap, noiseProfileId, 'noiseProfile')
+      const found = findNoiseProfile(pipeline, gameId, aliased || noiseProfileId)
+      known.noiseProfileId = found?.id || aliased || noiseProfileId
+    }
     const world = overlayRecord(existing, known)
     if (p.input.description === null) delete world.description
+    if (p.input.entrySceneId === null || p.input.entrySceneId === '') delete world.entrySceneId
+    if (p.input.noiseProfileId === null || p.input.noiseProfileId === '') delete world.noiseProfileId
     if (p.input.map === null) delete world.map
     else if (p.input.map !== undefined) {
       const mapped = resolveWorldMap(
@@ -1245,6 +1290,11 @@ export function applyContentBundle(
       false
     )
     if (entryRegionId) known.entryRegionId = entryRegionId
+    const entrySceneId = optionalStr(p.input.entrySceneId) ?? existing?.entrySceneId
+    if (entrySceneId) {
+      const aliased = lookupAlias(aliasMap, entrySceneId, 'scene')
+      known.entrySceneId = aliased || entrySceneId
+    }
     const entryAnchor = optionalStr(p.input.entryAnchor) ?? existing?.entryAnchor
     if (entryAnchor) known.entryAnchor = entryAnchor
     const returnToNode = optionalStr(p.input.returnToNode) ?? existing?.returnToNode
@@ -1273,6 +1323,7 @@ export function applyContentBundle(
     }
     const stage = overlayRecord(existing, known)
     if (p.input.entryRegionId === null) delete stage.entryRegionId
+    if (p.input.entrySceneId === null || p.input.entrySceneId === '') delete stage.entrySceneId
     if (p.input.entryAnchor === null) delete stage.entryAnchor
     if (p.input.returnToNode === null) delete stage.returnToNode
     if (p.input.unlockAfter === null) delete stage.unlockAfter
@@ -1682,6 +1733,37 @@ export function applyContentBundle(
     } else if (existing?.pattern) {
       known.pattern = existing.pattern
     }
+    if (p.input.noiseProfileId !== undefined) {
+      const raw = optionalStr(p.input.noiseProfileId)
+      if (raw) {
+        const resolved =
+          lookupAlias(aliasMap, raw, 'noiseProfile') ||
+          findNoiseProfile(pipeline, gameId, raw)?.id
+        known.noiseProfileId = resolved || raw
+      }
+    } else if (existing?.noiseProfileId) {
+      known.noiseProfileId = existing.noiseProfileId
+    }
+    if (p.input.continueReset !== undefined) {
+      const raw = optionalStr(p.input.continueReset)
+      if (raw) known.continueReset = raw as typeof known.continueReset
+    } else if (existing?.continueReset) {
+      known.continueReset = existing.continueReset
+    }
+    if (p.input.playModeKey !== undefined) {
+      const raw = optionalStr(p.input.playModeKey)
+      if (raw) known.playModeKey = raw
+    } else if (existing?.playModeKey) {
+      known.playModeKey = existing.playModeKey
+    }
+    if (p.input.phases !== undefined) {
+      if (p.input.phases !== null && p.input.phases !== '') {
+        const parsed = parseEncounterPhases(p.input.phases, `${path}.phases`, issues)
+        if (parsed) known.phases = parsed
+      }
+    } else if (existing?.phases) {
+      known.phases = existing.phases
+    }
 
     const rec = overlayRecord(existing, known)
     if (p.input.enemies !== undefined && !known.enemies?.length) delete rec.enemies
@@ -1691,6 +1773,10 @@ export function applyContentBundle(
     if (p.input.lockInEncounterId !== undefined && !known.lockInEncounterId) delete rec.lockInEncounterId
     if (p.input.lockInSetIds !== undefined && !known.lockInSetIds?.length) delete rec.lockInSetIds
     if (p.input.pattern !== undefined && !known.pattern) delete rec.pattern
+    if (p.input.noiseProfileId !== undefined && !known.noiseProfileId) delete rec.noiseProfileId
+    if (p.input.continueReset !== undefined && !known.continueReset) delete rec.continueReset
+    if (p.input.playModeKey !== undefined && !known.playModeKey) delete rec.playModeKey
+    if (p.input.phases !== undefined && !known.phases?.length) delete rec.phases
     nextEncounters.push(rec)
   }
   for (const e of nextEncounters) {
@@ -2159,6 +2245,7 @@ export function applyContentBundle(
   }
   issues.push(...lintShardSetMembership(pipeline, gameId))
   issues.push(...lintCommBoardAndChains(pipeline, gameId))
+  issues.push(...lintCommCampaign(pipeline, gameId))
   for (const p of storyCirclePlan) {
     const rec = pipeline.storyCircles.find((c) => c.id === p.id)!
     issues.push(...validateStoryCircle(pipeline, rec, `storyCircles[${p.index}]`))

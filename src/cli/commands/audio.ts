@@ -34,7 +34,7 @@ export function registerAudioCommands(program: Command): void {
     .description('Import audio file(s) into the selected Game library (copies into studio storage)')
     .argument('<files...>', 'Audio files (mp3/wav/ogg/m4a)')
     .requiredOption('--game <gameId>', 'Game ID')
-    .requiredOption('--kind <kind>', 'music | sfx')
+    .requiredOption('--kind <kind>', 'music | sfx | noise')
     .option('--name <name>', 'Display name (single file only; default: filename)')
     .option('--tags <tags>', 'Comma-separated tags')
     .option('--engine-notes <text>', 'Optional mapping note for existing engine clips (not a playable substitute)')
@@ -52,7 +52,7 @@ export function registerAudioCommands(program: Command): void {
     .command('list')
     .description('List audio for a game')
     .requiredOption('--game <gameId>', 'Game ID')
-    .option('--kind <kind>', 'Filter by music | sfx')
+    .option('--kind <kind>', 'Filter by music | sfx | noise')
     .action(async (options, cmd) => {
       try {
         const merged = { ...cmd.parent!.parent!.opts(), ...options }

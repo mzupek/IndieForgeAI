@@ -38,6 +38,7 @@ export interface MVPBoardItem {
  */
 export interface ThemeSlot {
   id: string
+  key?: string
   name: string
   /** Reference to asset (character, clip, preset) or path */
   reference?: string
@@ -149,9 +150,16 @@ export interface GameAssetCategoryDef {
 
 export interface ModuleKindParamDef {
   key: string
-  type: 'number'
+  /**
+   * Attack-kind params use ModuleParamSpec types. `number` is accepted as
+   * an alias for `float` so existing extendPattern.by rows keep working.
+   */
+  type: ModuleParamType | 'number'
   min?: number
   max?: number
+  options?: string[]
+  default?: TuningParamValue
+  required?: boolean
 }
 
 export type ModuleParamType = 'int' | 'float' | 'bool' | 'enum' | 'string' | 'intList'
@@ -213,6 +221,84 @@ export interface PlayerLifeSettings {
   heartsDisplay: HeartsDisplay
   /** Default true. */
   refillOnEncounterStart: boolean
+  /** Per play-mode continue policy. Values: unlimited | gameOver. */
+  continuePolicy?: Record<string, ContinuePolicyValue>
+}
+
+export type ContinuePolicyValue = 'unlimited' | 'gameOver'
+export type ContinueReset = 'worldStart'
+export type PadSource = 'unlockedShards'
+
+export interface PlayMode {
+  key: string
+  name: string
+  default?: boolean
+}
+
+export interface CommBoardPad {
+  index: number
+  shardId?: string
+  color?: string
+  toneAudioId?: string
+  unlockedByDefault: boolean
+  unlocksOn?: { setId: string } | { tokenId: string }
+}
+
+export interface GamePower {
+  id: string
+  gameId: string
+  key?: string
+  name: string
+  description?: string
+  chargesPerEncounter: number
+  behavior?: string
+  iconAssetId?: string
+  unlocksOn?: { flagId: string }
+  /** Studio-only if richer than a single flag. Omitted from export. */
+  grantedBy?: Condition
+  flagId: string
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CommBoardSettings {
+  startingPadCount: number
+  maxPadCount: number
+  pads: CommBoardPad[]
+  powers: GamePower[]
+  patternModes?: string[]
+  missFeedbackModes?: string[]
+  missFeedbackAudio?: { static?: string }
+}
+
+export interface EncounterPhase {
+  key?: string
+  moduleId: string
+  padSource?: PadSource
+  pattern?: CommPatternSpec
+  missDamage?: number
+}
+
+export interface NoiseStage {
+  index: number
+  audioId?: string
+  visualPresetId?: string
+  intensity?: number
+  label?: string
+  loop?: boolean
+}
+
+export interface NoiseProfile {
+  id: string
+  gameId: string
+  key?: string
+  name: string
+  stages: NoiseStage[]
+  progressesOn?: string
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
 }
 
 export interface GameSettings {
@@ -227,6 +313,10 @@ export interface GameSettings {
   revealTokenLabel?: string
   /** Optional gameplay life. Filled in memory when present; not invented on load. */
   playerLife?: PlayerLifeSettings
+  /** Data-driven mode list (e.g. adventure / classic). Not invented on load. */
+  playModes?: PlayMode[]
+  /** Campaign-level wrist-comm board, pads, and powers. Not invented on load. */
+  commBoard?: CommBoardSettings
 }
 
 /**
@@ -797,7 +887,7 @@ export interface Palette {
  * Playback mixer is A2 (must use HTMLAudioElement.play()/pause() or AudioContext;
  * paused currentTime seeks do not produce sound). Event SFX is A3.
  */
-export type AudioKind = 'music' | 'sfx'
+export type AudioKind = 'music' | 'sfx' | 'noise'
 
 export interface AudioAsset {
   id: string
@@ -899,6 +989,10 @@ export interface World {
   order: number
   /** Optional overworld node map. Missing means no map (1c data stays valid). */
   map?: WorldMap
+  /** Interim world-start scene until a map exists. */
+  entrySceneId?: string
+  /** Default noise profile; encounter.noiseProfileId overrides. */
+  noiseProfileId?: string
   schemaVersion: number
   createdAt: string
   updatedAt: string
@@ -948,6 +1042,11 @@ export type Effect =
   | { refillLife: true }
   /** Raise max life by count * pointsPerHeart, stored on life_heart_containers. */
   | { addHeartContainer: { count: number } }
+  /** Unlock the lowest locked comm pads first, or one pad by index. */
+  | { addPad: { count: number } | { padIndex: number } }
+  | { unlockPower: { powerId: string } }
+  /** Raises chargesPerEncounter; new charges arrive full. */
+  | { addPowerCharges: { powerId: string; count: number } }
 
 export interface GameShard {
   id: string
@@ -1143,6 +1242,8 @@ export interface Stage {
   /** Encounters in this stage. Default: every hotspot-linked encounter. */
   clearedBy?: string[]
   entryRegionId?: string
+  /** Scene loaded when this stage is entered (and derived onto map nodes at export). */
+  entrySceneId?: string
   /** Defaults to the entry region's spawn. */
   entryAnchor?: string
   /** Node on this world's map. Defaults to the stage's own node. */
@@ -1194,6 +1295,14 @@ export interface Encounter {
   lockInSetIds?: string[]
   /** Rounds and variations for a comm_board encounter. */
   pattern?: CommPatternSpec
+  /** Overrides World.noiseProfileId. */
+  noiseProfileId?: string
+  /** Default and only decided value: worldStart. Omitted is stamped on export. */
+  continueReset?: ContinueReset
+  /** Omitted = the default play mode. */
+  playModeKey?: string
+  /** Additive phases (e.g. Gate open then comm_board hack). */
+  phases?: EncounterPhase[]
   schemaVersion: number
   createdAt: string
   updatedAt: string
@@ -1315,7 +1424,7 @@ export interface AttackRow {
   label: string
   telegraph: string
   kind: string
-  params?: Record<string, number>
+  params?: Record<string, string | number | boolean>
   damage?: number
   weight: number
   minRound?: number
@@ -1427,6 +1536,8 @@ export interface AssetPipelineProject {
   shards?: GameShard[]
   /** Phase A: shard sets (lock-in units). Optional on disk. */
   shardSets?: ShardSet[]
+  /** Phase C: data-driven comm noise profiles. Optional on disk. */
+  noiseProfiles?: NoiseProfile[]
   createdAt: string
   updatedAt: string
 }

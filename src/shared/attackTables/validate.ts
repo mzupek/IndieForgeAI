@@ -194,22 +194,33 @@ export function parseRowParams(
   raw: unknown,
   path: string,
   issues: ContentIssue[]
-): Record<string, number> {
+): Record<string, string | number | boolean> {
   if (raw === undefined || raw === null || raw === '') return {}
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    issues.push(errorIssue(path, 'params must be an object of number values'))
+    issues.push(errorIssue(path, 'params must be an object'))
     return {}
   }
-  const out: Record<string, number> = {}
+  const out: Record<string, string | number | boolean> = {}
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const name = String(key || '').trim()
     if (!name) continue
-    const n = typeof value === 'number' ? value : Number(value)
-    if (!Number.isFinite(n)) {
-      issues.push(errorIssue(`${path}.${name}`, 'must be a finite number'))
+    if (typeof value === 'boolean') {
+      out[name] = value
       continue
     }
-    out[name] = n
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      out[name] = value
+      continue
+    }
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (trimmed === 'true') out[name] = true
+      else if (trimmed === 'false') out[name] = false
+      else if (trimmed !== '' && Number.isFinite(Number(trimmed))) out[name] = Number(trimmed)
+      else out[name] = value
+      continue
+    }
+    issues.push(errorIssue(`${path}.${name}`, 'must be a string, number, or boolean'))
   }
   return out
 }
@@ -349,19 +360,31 @@ function validateRowAgainstModule(
     const params = row.params || {}
     for (const def of declared) {
       const value = params[def.key] ?? params[Object.keys(params).find((k) => k.toLowerCase() === def.key.toLowerCase()) || '']
+      const optional = def.required === false
       if (value === undefined) {
-        issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' is required for kind '${kindDef.key}'`))
+        if (!optional) issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' is required for kind '${kindDef.key}'`))
         continue
       }
-      if (def.min !== undefined && value < def.min) {
-        issues.push(
-          errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be >= ${def.min}`)
-        )
+      const typ = def.type === 'number' ? 'float' : def.type
+      if ((typ === 'int' || typ === 'float') && (typeof value !== 'number' || !Number.isFinite(value) || (typ === 'int' && !Number.isInteger(value)))) {
+        issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be a ${typ === 'int' ? 'integer' : 'number'}`))
       }
-      if (def.max !== undefined && value > def.max) {
-        issues.push(
-          errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be <= ${def.max}`)
-        )
+      if (typeof value === 'number') {
+        if (def.min !== undefined && value < def.min) {
+          issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be >= ${def.min}`))
+        }
+        if (def.max !== undefined && value > def.max) {
+          issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be <= ${def.max}`))
+        }
+      }
+      if (typ === 'enum') {
+        const options = def.options || []
+        if (!options.includes(String(value))) {
+          issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be one of ${options.join(', ')}`))
+        }
+      }
+      if (typ === 'bool' && typeof value !== 'boolean') {
+        issues.push(errorIssue(`${path}.params.${def.key}`, `param '${def.key}' must be a boolean`))
       }
     }
     for (const key of Object.keys(params)) {
@@ -374,7 +397,7 @@ function validateRowAgainstModule(
         )
       }
     }
-    const canonical: Record<string, number> = {}
+    const canonical: Record<string, string | number | boolean> = {}
     for (const def of declared) {
       const match = Object.keys(params).find((k) => k.toLowerCase() === def.key.toLowerCase())
       if (match !== undefined) canonical[def.key] = params[match]!

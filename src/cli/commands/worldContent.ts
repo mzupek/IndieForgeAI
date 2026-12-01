@@ -155,7 +155,9 @@ export function registerWorldContentCommands(program: Command): void {
         name: String(options.name),
         key: options.key,
         description: options.description,
-        order: options.order !== undefined ? Number(options.order) : undefined
+        order: options.order !== undefined ? Number(options.order) : undefined,
+        entrySceneId: options.entryScene,
+        noiseProfileId: options.noiseProfile
       }
       return createWorld(opts.game!, input, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
@@ -165,6 +167,8 @@ export function registerWorldContentCommands(program: Command): void {
       if (options.key !== undefined) patch.key = String(options.key)
       if (options.description !== undefined) patch.description = String(options.description)
       if (options.order !== undefined) patch.order = Number(options.order)
+      if (options.entryScene !== undefined) patch.entrySceneId = String(options.entryScene).trim() || null
+      if (options.noiseProfile !== undefined) patch.noiseProfileId = String(options.noiseProfile).trim() || null
       return updateWorld(opts.game!, id, patch, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
     remove: (id, opts) => removeWorld(opts.game!, id, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) }),
@@ -174,13 +178,17 @@ export function registerWorldContentCommands(program: Command): void {
         .requiredOption('--name <name>', 'Name')
         .option('--key <key>', 'Optional slug unique per game+type')
         .option('--description <text>', 'Description')
-        .option('--order <n>', 'Sort order'),
+        .option('--order <n>', 'Sort order')
+        .option('--entry-scene <id>', 'World-start scene id or @key')
+        .option('--noise-profile <id>', 'Noise profile id or @key'),
     updateFlags: (cmd) =>
       cmd
         .option('--name <name>', 'Name')
         .option('--key <key>', 'Slug')
         .option('--description <text>', 'Description')
         .option('--order <n>', 'Sort order')
+        .option('--entry-scene <id>', 'World-start scene id or @key (empty to clear)')
+        .option('--noise-profile <id>', 'Noise profile id or @key (empty to clear)')
   })
 
   worldCmd
@@ -219,7 +227,8 @@ export function registerWorldContentCommands(program: Command): void {
         key: options.key,
         order: options.order !== undefined ? Number(options.order) : undefined,
         recommendedLevel: options.recommendedLevel !== undefined ? Number(options.recommendedLevel) : undefined,
-        optional: options.optional !== undefined ? Boolean(options.optional) : undefined
+        optional: options.optional !== undefined ? Boolean(options.optional) : undefined,
+        entrySceneId: options.entryScene
       }
       return createStage(opts.game!, input, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
@@ -242,6 +251,7 @@ export function registerWorldContentCommands(program: Command): void {
       }
       if (options.clearedBy !== undefined) patch.clearedBy = csvIds(options.clearedBy)
       if (options.returnToNode !== undefined) patch.returnToNode = String(options.returnToNode)
+      if (options.entryScene !== undefined) patch.entrySceneId = String(options.entryScene).trim() || null
       return updateStage(opts.game!, id, patch, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
     remove: (id, opts) => removeStage(opts.game!, id, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) }),
@@ -254,7 +264,8 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--key <key>', 'Optional slug')
         .option('--order <n>', 'Sort order')
         .option('--recommended-level <n>', 'Recommended level')
-        .option('--optional', 'Mark stage optional'),
+        .option('--optional', 'Mark stage optional')
+        .option('--entry-scene <id>', 'Stage entry scene id or @key'),
     updateFlags: (cmd) =>
       cmd
         .option('--world <id>', 'World id or @key')
@@ -269,6 +280,7 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--unlock-condition <json>', 'Condition object JSON (empty string clears)')
         .option('--cleared-by <ids>', 'Comma-separated encounter ids or @keys')
         .option('--return-to-node <id>', 'Map node id to return to')
+        .option('--entry-scene <id>', 'Stage entry scene id or @key (empty to clear)')
   })
 
   stageCmd
@@ -319,7 +331,11 @@ export function registerWorldContentCommands(program: Command): void {
         onLose: parseJsonArg(options.onLose, '--on-lose') as EncounterInput['onLose'],
         lockInEncounterId: options.lockInEncounter,
         lockInSetIds: parseIdList(options.lockInSets),
-        pattern: parseJsonArg(options.pattern, '--pattern') as EncounterInput['pattern']
+        pattern: parseJsonArg(options.pattern, '--pattern') as EncounterInput['pattern'],
+        noiseProfileId: options.noiseProfile,
+        continueReset: options.continueReset,
+        playModeKey: options.playMode,
+        phases: parseJsonArg(options.phases, '--phases') as EncounterInput['phases']
       }
       return createEncounter(opts.game!, input, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
@@ -363,6 +379,15 @@ export function registerWorldContentCommands(program: Command): void {
         const raw = String(options.pattern).trim()
         patch.pattern = raw ? (parseJsonArg(options.pattern, '--pattern') as EncounterInput['pattern']) : null
       }
+      if (options.noiseProfile !== undefined) patch.noiseProfileId = String(options.noiseProfile).trim() || null
+      if (options.continueReset !== undefined) {
+        patch.continueReset = (String(options.continueReset).trim() || null) as EncounterInput['continueReset']
+      }
+      if (options.playMode !== undefined) patch.playModeKey = String(options.playMode).trim() || null
+      if (options.phases !== undefined) {
+        const raw = String(options.phases).trim()
+        patch.phases = raw ? (parseJsonArg(options.phases, '--phases') as EncounterInput['phases']) : null
+      }
       return updateEncounter(opts.game!, id, patch, { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) })
     },
     remove: (id, opts) =>
@@ -389,7 +414,11 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--order <n>', 'Sort order')
         .option('--lock-in-encounter <id>', 'comm_board encounter id or @key for hover lock-in')
         .option('--lock-in-sets <ids>', 'Comma-separated shard set ids or @keys')
-        .option('--pattern <json>', 'CommPatternSpec JSON'),
+        .option('--pattern <json>', 'CommPatternSpec JSON')
+        .option('--noise-profile <id>', 'Noise profile id or @key')
+        .option('--continue-reset <value>', 'worldStart (default)')
+        .option('--play-mode <key>', 'playModes key (omitted = default mode)')
+        .option('--phases <json>', 'EncounterPhase JSON array'),
     updateFlags: (cmd) =>
       cmd
         .option('--stage <id>', 'Stage id or @key')
@@ -411,6 +440,10 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--lock-in-encounter <id>', 'comm_board encounter id or @key (empty to clear)')
         .option('--lock-in-sets <ids>', 'Comma-separated shard set ids or @keys (empty to clear)')
         .option('--pattern <json>', 'CommPatternSpec JSON (empty to clear)')
+        .option('--noise-profile <id>', 'Noise profile id or @key (empty to clear)')
+        .option('--continue-reset <value>', 'worldStart (empty to clear)')
+        .option('--play-mode <key>', 'playModes key (empty to clear)')
+        .option('--phases <json>', 'EncounterPhase JSON array (empty to clear)')
   })
 
   const regionCmd = program.command('region').description('Manage regions (1c)')

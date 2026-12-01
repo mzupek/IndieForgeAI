@@ -8,7 +8,7 @@
 
 import type { AssetPipelineProject, AudioAsset, AudioKind } from '../types/assetPipeline'
 
-export const AUDIO_KINDS: AudioKind[] = ['music', 'sfx']
+export const AUDIO_KINDS: AudioKind[] = ['music', 'sfx', 'noise']
 export const SUPPORTED_AUDIO_EXTENSIONS = ['mp3', 'wav', 'ogg', 'm4a'] as const
 
 export function ensureAudioArrays(pipeline: AssetPipelineProject): void {
@@ -34,8 +34,8 @@ export function unsupportedAudioMediaMessage(file: string | undefined): string {
 
 export function parseAudioKind(value: string | undefined): AudioKind {
   const kind = (value || '').trim().toLowerCase()
-  if (kind === 'music' || kind === 'sfx') return kind
-  throw new Error(`Audio kind must be 'music' or 'sfx', got '${value}'`)
+  if ((AUDIO_KINDS as string[]).includes(kind)) return kind as AudioKind
+  throw new Error(`Audio kind must be 'music', 'sfx', or 'noise', got '${value}'`)
 }
 
 export function audioVisibleInGame(asset: AudioAsset, gameId: string): boolean {

@@ -595,6 +595,7 @@ function registerThemeSlotCommands(parent: Command): void {
       .command('add')
       .description('Add a theme slot')
       .option('--name <name>', 'Name')
+      .option('--key <key>', 'Optional slug (e.g. wrist_comm_hud)')
       .option('--description <text>', 'Description')
       .option('--reference <text>', 'Reference (asset, scene, or path)')
   ).action(async (options, cmd) => {
@@ -606,6 +607,7 @@ function registerThemeSlotCommands(parent: Command): void {
         created = {
           id: randomUUID(),
           name: options.name,
+          key: options.key,
           description: options.description,
           reference: options.reference
         }
@@ -625,6 +627,7 @@ function registerThemeSlotCommands(parent: Command): void {
       .description('Update a theme slot by --id')
       .requiredOption('--id <id>', 'Theme slot ID')
       .option('--name <name>', 'Name')
+      .option('--key <key>', 'Optional slug (e.g. wrist_comm_hud)')
       .option('--description <text>', 'Description')
       .option('--reference <text>', 'Reference')
   ).action(async (options, cmd) => {
@@ -633,6 +636,10 @@ function registerThemeSlotCommands(parent: Command): void {
       const def = await saveMutated(opts.game as string, dir(opts), (current) => {
         const item = requireItemById(current.themeSlots, options.id, 'theme slot')
         if (options.name !== undefined) item.name = options.name
+        if (options.key !== undefined) {
+          if (options.key) item.key = options.key
+          else delete item.key
+        }
         if (options.description !== undefined) item.description = options.description
         if (options.reference !== undefined) item.reference = options.reference
         return current

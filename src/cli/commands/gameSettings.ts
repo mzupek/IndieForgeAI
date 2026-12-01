@@ -36,6 +36,10 @@ import {
 } from '@core/storage/gameSettingsService'
 import { getAssetPipeline } from '@core/storage/studioStorage'
 import { requireGame } from '@core/storage/gameSettingsService'
+import { addCommBoardPad, setCommBoard, setPlayModes } from '@core/storage/commCampaignService'
+import { DEFAULT_PLAY_MODES } from '@shared/gameSettings/commCampaign'
+import type { ContinuePolicyValue } from '@shared/types/assetPipeline'
+
 import { emptyGameSettings } from '@shared/studio/schema'
 import { output, outputError } from '../utils/output'
 
@@ -832,6 +836,7 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
     .option('--max-hearts <n>', 'Integer >= startingHearts', (v: string) => Number(v))
     .option('--display <mode>', "whole or half (default half)")
     .option('--refill-on-encounter-start <bool>', 'true or false (default true)')
+    .option('--continue-policy <mode=value>', 'Repeatable playMode=unlimited|gameOver (e.g. adventure=unlimited)', collect, [])
     .option('--dry-run', 'Validate without writing')
     .action(async (options, cmd) => {
       const opts = { ...program.opts(), ...collectOpts(cmd, options) }
@@ -848,6 +853,21 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
             throw new Error('--refill-on-encounter-start must be true or false')
           }
           patch.refillOnEncounterStart = raw === 'true'
+        }
+        const policyArgs = (options.continuePolicy as string[] | undefined) || []
+        if (policyArgs.length) {
+          const policy: Record<string, ContinuePolicyValue> = {}
+          for (const raw of policyArgs) {
+            const eq = String(raw).indexOf('=')
+            if (eq <= 0) throw new Error('--continue-policy must be mode=unlimited|gameOver')
+            const mode = String(raw).slice(0, eq).trim()
+            const value = String(raw).slice(eq + 1).trim()
+            if (value !== 'unlimited' && value !== 'gameOver') {
+              throw new Error(`--continue-policy value must be unlimited or gameOver, got '${value}'`)
+            }
+            policy[mode] = value
+          }
+          patch.continuePolicy = policy
         }
         const life = await setPlayerLife(opts.game, patch, {
           dataDirOverride: dir(opts),
@@ -883,19 +903,117 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
         process.exit(1)
       }
     })
+
+  const commCmd = settingsCmd.command('comm-board').description('Campaign wrist-comm board (settings.commBoard)')
+  commCmd
+    .command('set')
+    .description('Set starting and max pad counts (creates default pads and comm_pads)')
+    .requiredOption('--game <id>', 'Game ID')
+    .option('--starting-pad-count <n>', 'Integer >= 4 (default 4)')
+    .option('--max-pad-count <n>', 'Integer >= startingPadCount')
+    .option('--pattern-modes <list>', 'Comma-separated extra pattern mode strings')
+    .option('--miss-feedback-audio-static <id>', 'audioAssets id for static miss feedback')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const board = await setCommBoard(
+          String(opts.game),
+          {
+            startingPadCount: options.startingPadCount !== undefined ? Number(options.startingPadCount) : undefined,
+            maxPadCount: options.maxPadCount !== undefined ? Number(options.maxPadCount) : undefined,
+            patternModes: options.patternModes
+              ? String(options.patternModes).split(',').map((s: string) => s.trim()).filter(Boolean)
+              : undefined,
+            missFeedbackAudioStatic: options.missFeedbackAudioStatic ? String(options.missFeedbackAudioStatic) : undefined
+          },
+          { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) }
+        )
+        printOrJson({ commBoard: board, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would set' : 'Set'} commBoard pads ${board.startingPadCount}..${board.maxPadCount}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+  commCmd
+    .command('pad')
+    .command('add')
+    .description('Add a comm board pad')
+    .requiredOption('--game <id>', 'Game ID')
+    .requiredOption('--index <n>', '1-based pad index')
+    .option('--unlocked-by-default', 'Unlocked at campaign start')
+    .option('--color <hex>', 'Required when unlocked with no shard')
+    .option('--tone-audio <id>', 'Required when unlocked with no shard')
+    .option('--unlocks-on-set <id>', 'Auto-unlock when this shard set locks')
+    .option('--unlocks-on-token <id>', 'Auto-unlock when this reveal token is granted')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const pad = await addCommBoardPad(
+          String(opts.game),
+          {
+            index: Number(options.index),
+            unlockedByDefault: Boolean(options.unlockedByDefault),
+            color: options.color,
+            toneAudioId: options.toneAudio,
+            unlocksOnSet: options.unlocksOnSet,
+            unlocksOnToken: options.unlocksOnToken
+          },
+          { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) }
+        )
+        printOrJson({ pad }, opts, () => console.log(`${opts.dryRun ? 'Would add' : 'Added'} pad ${pad.index}`))
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+
+  const playCmd = settingsCmd.command('play-modes').description('Game play modes (adventure / classic)')
+  playCmd
+    .command('set-defaults')
+    .description('Stamp adventure (default, unlimited) and classic play modes')
+    .requiredOption('--game <id>', 'Game ID')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const modes = await setPlayModes(String(opts.game), DEFAULT_PLAY_MODES, {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun)
+        })
+        printOrJson({ playModes: modes }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would set' : 'Set'} play modes: ${modes.map((m) => m.key).join(', ')}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
 }
 
 function collect(value: string, previous: string[]): string[] {
   return [...previous, value]
 }
 
-function parseParamSpec(raw: string): { key: string; type: 'number'; min?: number; max?: number } {
+function parseParamSpec(raw: string): { key: string; type: 'int' | 'float' | 'bool' | 'enum' | 'string' | 'number'; min?: number; max?: number; options?: string[] } {
   const parts = String(raw || '').split(':')
   const key = (parts[0] || '').trim()
   const type = (parts[1] || 'number').trim()
-  if (!key) throw new Error('--param must be key:number[:min[:max]]')
-  if (type !== 'number') throw new Error(`--param type must be number, got '${type}'`)
-  const def: { key: string; type: 'number'; min?: number; max?: number } = { key, type: 'number' }
+  if (!key) throw new Error('--param must be key:type[:min[:max]] or key:enum:opt1|opt2')
+  const allowed = ['number', 'int', 'float', 'bool', 'enum', 'string']
+  if (!allowed.includes(type)) throw new Error(`--param type must be ${allowed.join('|')}, got '${type}'`)
+  const def: { key: string; type: 'int' | 'float' | 'bool' | 'enum' | 'string' | 'number'; min?: number; max?: number; options?: string[] } = {
+    key,
+    type: type as 'int' | 'float' | 'bool' | 'enum' | 'string' | 'number'
+  }
+  if (type === 'enum') {
+    def.options = (parts[2] || '').split('|').map((s) => s.trim()).filter(Boolean)
+    if (!def.options.length) throw new Error('--param enum requires options: key:enum:a|b')
+    return def
+  }
   if (parts[2] !== undefined && parts[2] !== '') {
     const min = Number(parts[2])
     if (!Number.isFinite(min)) throw new Error(`--param min must be a number, got '${parts[2]}'`)
