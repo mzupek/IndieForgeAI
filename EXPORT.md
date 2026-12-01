@@ -620,9 +620,13 @@ Changing a covered collection, or adding or removing a packaged file, must chang
 
 ### Collections (Forge shapes)
 
-`difficultyProfiles` (includes `heroHpMultiplier`), `worlds`, `stages`, `regions`, `encounters`, `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read.
+`difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; when a `map` is present, each `nodes[]` also gets a derived `sceneId` from the stage's `entrySceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, and stamped miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), `shards`, `shardSets`, `noiseProfiles`, `themeSlots` (always emitted, possibly `[]`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read.
 
-Triggers keep the keyed effect shape, for example `{ "addHeartContainer": { "count": 1 } }`. Known effect keys: `setFlag`, `incFlag`, `clearFlag`, `unlockStage`, `startEncounter`, `startDialogue`, `playScene`, `moveToRegion`, `returnToWorldMap`, `grantRevealToken`, `refillLife`, `addHeartContainer`.
+`settings.playModes` and `settings.commBoard` (including `powers` and derived `pads[].shardId`) are stamped when authored. `settings.modules` may include stamped `attackKinds` (on `memory_pad`: `damage`, `extendPattern`, `patternSwap`, `glitchObscure`). Shard `collectedFlagId` / `lockedFlagId` are `flags[].id` values, not flag keys.
+
+Triggers keep the keyed effect shape, for example `{ "addHeartContainer": { "count": 1 } }`. Known effect keys: `setFlag`, `incFlag`, `clearFlag`, `unlockStage`, `startEncounter`, `startDialogue`, `playScene`, `moveToRegion`, `returnToWorldMap`, `grantRevealToken`, `grantShard`, `refillLife`, `addHeartContainer`, `addPad`, `unlockPower`, `addPowerCharges`.
+
+Empty `shards` / `shardSets` / `noiseProfiles` are omitted. See **contentHash (v3.1)** for how those collections are hashed. Scratch importer fixtures: `docs/samples/export-manifest-v3.1/` (complete 3.1 pack) and the historical `export-manifest-v3.1-phase-a|b|c` snapshots. Authoring walkthrough: `docs/SHARDS_COMM_AUTHORING.md` and `CLI.md`.
 
 **Reveal tokens** are exported as they exist in the studio today (`title`, `text`, `flagId`, `grantsHeartContainer`, media refs, `unlockedBy`, etc.). v3 also stamps `revealTokenRules: { "held": "savedCountPerType", "spenders": [] }`: each token type is a saved count. Spenders are not authored in the studio yet and will be added later (for example a safe-tile grid module).
 
@@ -666,4 +670,6 @@ Export runs validation first and writes `validation: { ok, at, errors, warnings,
 - **Types**: `src/shared/types/exportManifest.ts`
 - **Service**: `src/core/storage/exportService.ts`, `src/core/storage/exportV3.ts`
 - **CLI**: `src/cli/commands/export.ts`, `CLI.md`
-- **Tests**: `test-export-v3-mac.sh`, `src/core/storage/exportV3.test.ts`
+- **Tests**: `scripts/test-shards-comm-mac.sh`, `src/core/storage/exportV3.test.ts`, `src/core/storage/exportManifestV31.fixture.test.ts`
+- **Fixtures**: `docs/samples/export-manifest-v3.1/`
+- **Authoring**: `docs/SHARDS_COMM_AUTHORING.md`, `CLI.md`

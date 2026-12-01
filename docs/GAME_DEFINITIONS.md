@@ -173,4 +173,14 @@ Gameplay life is game settings, not a Game Definition currency field. `Game.sett
 
 Theme slots can reuse a shared **Hearts HUD** (full / half / empty states) across battle and hover encounters. Difficulty profiles should show the resulting hearts from `heroHpMultiplier` once player life is enabled. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. A hover module can declare win conditions `reachEnd` (`lengthSec`) and `survive` (`durationSec`) and a `debrisDamage` tuning param (use a multiple of `pointsPerHeart/2`).
 
+`ThemeSlot.key` is optional and is the lookup hook for export 3.1. Author `wrist_comm_hud` for the shared wrist-comm face (unlocked pads, locked shard colors, and powers; hearts stay on the life HUD). Optional `continue_screen` is the Continue / Quit to map layout. Create a definition first if the game has none, then:
+
+```bash
+forge definition create --game <id>
+forge definition theme-slot add --game <id> --key wrist_comm_hud --name "Wrist Comm HUD"
+forge definition theme-slot add --game <id> --key continue_screen --name "Continue screen"
+```
+
+A 3.1 manifest always emits `themeSlots` (possibly `[]`). See `CLI.md` and `docs/SHARDS_COMM_AUTHORING.md`.
+
 See `docs/samples/hover-module-hearts.json` and `docs/samples/player-life-content.json`. Export manifest v3 includes `settings.playerLife`; `--manifest-version 2` omits it.

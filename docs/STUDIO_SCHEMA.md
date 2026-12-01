@@ -185,3 +185,19 @@ Optional `Game.settings.playerLife`: `{ pointsPerHeart` (int > 0, default 20), `
 - `content apply` / `content export` round-trip `settings.playerLife` and the new effects. Optional `gameDefinition` patches in a content bundle are merged by id. **`contentSchemaVersion` stays 1**. Export **manifest v3** includes `settings.playerLife` (Forge field names) plus the export-only stamp `newContainerArrivesFull: true`. Damage that is not a multiple of 10 is an **export error** (authoring lints stay warnings). `--manifest-version 2` omits the v3 collections.
 - `forge game settings life set|show|clear --game <id>`.
 
+## Shards and wrist comm (same schema v2 — no bump)
+
+Optional top-level `shards`, `shardSets`, and `noiseProfiles` arrays, plus optional `Game.settings.commBoard`, `Game.settings.playModes`, and `playerLife.continuePolicy`. Filled in memory when missing (`ensureArray`). No migrate. No schemaVersion bump. No game names in app code.
+
+- **GameShard:** `id`, optional `key`, `name`, `color`, `padIndex` (1-based, unique per game), optional `symbolAssetId` / `toneAudioId`, auto `collectedFlagId` / `lockedFlagId` (bool flags `shard_<key>` / `locked_shard_<key>`). No stored `setId`.
+- **ShardSet:** `shardIds`, `sequenceLength`, optional `sequence` (1-based pad indexes), `major`, optional `lockInSceneId`, `onLockIn` effects. A shard may belong to more than one set (lint warning, not an error).
+- **settings.commBoard:** `startingPadCount` (>= 4), `maxPadCount`, `pads[]`, optional `powers[]`, optional `patternModes`, optional `missFeedbackAudio.static`. `comm_pads` is the auto int flag. `pads[].shardId` is derived at export.
+- **GamePower:** `key`, `name`, `chargesPerEncounter` (>= 1), optional `behavior` (`echo_replay` or a game-authored extension), auto flag `power_<key>`.
+- **NoiseProfile:** `key`, `stages[]` (`index`, `audioId` of `kind: noise`, optional `loop`), `progressesOn` (`round` | `miss` | `lock` | `encounter`). Referenced from `worlds[].noiseProfileId` and `encounters[].noiseProfileId`.
+- **Play modes / continues:** `settings.playModes` (`adventure` default, `classic`). `playerLife.continuePolicy` maps mode → `unlimited` | `gameOver`. Encounters may set `playModeKey` and `continueReset: worldStart`. Worlds and stages may set `entrySceneId`.
+- **Encounter extras:** `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases[]` (phase `moduleId`, optional `padSource: unlockedShards`), `noiseProfileId`.
+- **Effects:** `grantShard`, `addPad`, `unlockPower`, `addPowerCharges`. Trigger kind `onShardLockIn`.
+- **Theme slots:** optional `ThemeSlot.key` (for example `wrist_comm_hud`, `continue_screen`).
+- `content apply` / `content export` round-trip these fields. **`contentSchemaVersion` stays 1**. Export **manifest v3.1** (`schemaMinor: 1`) includes the collections; `--manifest-version 2` omits them.
+- CLI: `forge shard`, `forge shard-set`, `forge game settings comm-board`, `forge power`, `forge noise-profile`, `forge game settings play-modes`, encounter `--phases`. See `CLI.md` and `docs/SHARDS_COMM_AUTHORING.md`.
+

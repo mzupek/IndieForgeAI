@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://adventurelensgames.com/schemas/export-manifest-v3.json",
   "title": "Adventure Lens Games Export Manifest v3",
-  "description": "Forge export manifest v3. Field names follow studio types (settings.playerLife.startingHearts, keyed effects, flag scope game|world). Additional collections are optional.",
+  "description": "Forge export manifest v3 / 3.1. Field names follow studio types (settings.playerLife.startingHearts, settings.commBoard, keyed effects, flag scope game|world). schemaMinor 1 is additive. Additional collections are optional.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -24,7 +24,7 @@
     "schemaMinor": {
       "type": "integer",
       "minimum": 0,
-      "description": "Additive minor. Newer minor is a warning."
+      "description": "Additive minor. This Forge version stamps 1. Readers should warn on a newer minor and ignore unknown optional fields. Not a required import check."
     },
     "exportedAt": {
       "type": "string",
@@ -37,7 +37,7 @@
     },
     "contentHash": {
       "type": "string",
-      "description": "sha256:hex over packaged files (relative path + digest). Does not include manifest.json."
+      "description": "sha256:hex over packaged-file lines plus block:<name> lines for canonical JSON blocks (shards, shardSets, settings.commBoard, powers, noiseProfiles, themeSlots, playModes, encounterPhases, attackKinds, entryScenes). manifest.json is excluded. See EXPORT.md."
     },
     "game": {
       "type": "object",
@@ -108,7 +108,40 @@
     },
     "settings": {
       "type": "object",
-      "description": "Game.settings in Forge shape, including optional playerLife (and export-only newContainerArrivesFull: true)"
+      "description": "Game.settings in Forge shape, including optional playerLife, playModes, and commBoard (and export-only newContainerArrivesFull: true)",
+      "properties": {
+        "poseSlots": {
+          "type": "array"
+        },
+        "assetCategories": {
+          "type": "array"
+        },
+        "encounterTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modules": {
+          "type": "array",
+          "description": "May include stamped attackKinds on memory_pad"
+        },
+        "playerLife": {
+          "type": "object",
+          "description": "pointsPerHeart, startingHearts, optional maxHearts, heartsDisplay, refillOnEncounterStart, continuePolicy, newContainerArrivesFull"
+        },
+        "playModes": {
+          "type": "array",
+          "description": "key, name, optional default"
+        },
+        "commBoard": {
+          "type": "object",
+          "description": "startingPadCount, maxPadCount, pads, powers, patternModes, missFeedbackAudio"
+        },
+        "revealTokenLabel": {
+          "type": "string"
+        }
+      }
     },
     "characters": {
       "type": "array"
@@ -176,6 +209,22 @@
     "revealTokenRules": {
       "type": "object",
       "description": "Export-only. held is savedCountPerType; spenders starts empty until authored later."
+    },
+    "shards": {
+      "type": "array",
+      "description": "GameShard records. collectedFlagId and lockedFlagId are flags[].id, not flag keys."
+    },
+    "shardSets": {
+      "type": "array",
+      "description": "ShardSet records (shardIds, sequenceLength, optional sequence, major, onLockIn)."
+    },
+    "noiseProfiles": {
+      "type": "array",
+      "description": "NoiseProfile records (stages, progressesOn). Audio kind must be noise."
+    },
+    "themeSlots": {
+      "type": "array",
+      "description": "Always emitted in 3.1, possibly empty. Optional key (wrist_comm_hud, continue_screen)."
     }
   }
 }

@@ -137,9 +137,12 @@ Optional `Game.settings.playerLife`. Defaults: 20 points per heart, 5 starting h
 
 ```
 forge game settings life show --game <id> [--json]
-forge game settings life set --game <id> [--points-per-heart n] [--starting-hearts n] [--max-hearts n] [--display whole|half] [--refill-on-encounter-start true|false] [--dry-run] [--json]
+forge game settings life set --game <id> [--points-per-heart n] [--starting-hearts n] [--max-hearts n] [--display whole|half] [--refill-on-encounter-start true|false] [--continue-policy mode=value] [--dry-run] [--json]
 forge game settings life clear --game <id> [--dry-run] [--json]
+forge game settings play-modes set-defaults --game <id> [--dry-run]
 ```
+
+`--continue-policy` is repeatable (`adventure=unlimited`, `classic=gameOver`). `play-modes set-defaults` stamps `adventure` (default) and `classic`. See **Shards, comm board, and campaign** below.
 
 `refillLife: true` restores life to the current max. It is refused on `onEncounterLose` and `Encounter.onLose`. `addHeartContainer: { count }` raises max life, capped at `maxHearts`. When `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn (tuning `*Damage` / `damagePerHit`, attack-table `damage`). A trigger with `grantRevealToken` and no `addHeartContainer` warns unless `RevealToken.grantsHeartContainer` is `false`. `Encounter.onLose` may `startEncounter` the same encounter (self-restart) with no loop error. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. `content apply` / `content export` round-trip `playerLife` and the new effects. Export manifest **v3** includes `settings.playerLife` with Forge field names (`pointsPerHeart`, `startingHearts`, `maxHearts`, `heartsDisplay`, `refillOnEncounterStart`). `--manifest-version 2` omits those v3 collections.
 
@@ -182,6 +185,112 @@ Example bundle: `docs/samples/gate-drone-content.json`.
 
 ---
 
+
+### Shards, comm board, and campaign
+
+Shard catalog, shard sets, the `comm_board` module, Pattern Echo, noise profiles, play modes, and two-phase encounters. App code stays game-agnostic; examples below use `@key` slugs, not a live title. Isolated `--data-dir` / `FORGE_DATA_DIR` only — do not point these commands at the live studio unless that write is separately approved. A longer walkthrough is in `docs/SHARDS_COMM_AUTHORING.md`. Sample packs live under `docs/samples/export-manifest-v3.1*` (`EXPORT.md` for the 3.1 contract).
+
+#### `forge shard`
+
+Auto flags are `shard_<key>` (collected) and `locked_shard_<key>` (locked in). Studio storage and the export use the flag record's `id` (the same form as every other flag ref), not the key.
+
+```bash
+forge shard list --game <id> --json
+forge shard show <id|@key> --game <id> --json
+forge shard create --game <id> --key hover_a --name "Hover A" --color '#2EC4B6' --pad-index 1 [--symbol-asset <id|@key>] [--tone-audio <id|@key>] [--dry-run] --json
+forge shard update @hover_a --game <id> --name "Hover A" [--color] [--pad-index] [--symbol-asset] [--tone-audio] [--dry-run] --json
+forge shard remove @hover_a --game <id> [--dry-run] --json
+```
+
+`--pad-index` is 1-based and unique per game. Remove is refused while a set, trigger, or effect references the shard.
+
+#### `forge shard-set`
+
+```bash
+forge shard-set list --game <id> --json
+forge shard-set show <id|@key> --game <id> --json
+forge shard-set create --game <id> --key set-run-1 --name "Run 1" --shards @hover_a,@hover_b --sequence-length 2 [--sequence '[1,2]'] [--major] [--lock-in-scene <id|@key>] [--on-lock-in '[{"grantShard":{"shardId":"@hover_a"}}]'] [--dry-run] --json
+forge shard-set update @set-run-1 --game <id> [--shards] [--sequence-length] [--sequence] [--major] [--on-lock-in] [--dry-run] --json
+forge shard-set remove @set-run-1 --game <id> [--dry-run] --json
+```
+
+`--sequence` is an optional int[] of 1-based pad indexes; length must equal `--sequence-length`. The default sequence is each member's `padIndex` in `--shards` order, cycled. A shard may belong to more than one set (overlap is a lint warning, not an error). Remove is refused while a trigger or encounter references the set.
+
+`onShardLockIn` triggers use `--source` as the set (`@key` or uuid) and `--once` if the fire must persist in the save:
+
+```bash
+forge trigger create --game <id> --key on_set_run_1 --name "Run 1 lock" --kind onShardLockIn --source @set-run-1 --once --effects '[{"unlockPower":{"powerId":"@pattern_echo"}}]' --json
+```
+
+Other shard effects: `{ "grantShard": { "shardId": "@hover_a" } }`, `{ "addPad": { "count": 1 } }`, `{ "addPowerCharges": { "powerId": "@pattern_echo", "count": 1 } }`.
+
+#### `forge game settings comm-board`
+
+```bash
+forge game settings comm-board set --game <id> --starting-pad-count 4 --max-pad-count 6 --pattern-modes reverse,speed --miss-feedback-audio-static <audioId> [--dry-run]
+forge game settings comm-board pad add --game <id> --index 5 [--unlocked-by-default] [--color '#hex'] [--tone-audio <id>] [--unlocks-on-set <id|@key>] [--unlocks-on-token <id|@key>] [--dry-run]
+```
+
+`set` creates default pads `1..maxPadCount` (the first `startingPadCount` unlocked) and the `comm_pads` int flag. `startingPadCount` must be >= 4. `pads[].shardId` is derived at export from `shards[].padIndex`. An unlocked pad with no shard needs `--color` and `--tone-audio`. `unlocksOn` applies automatically when that set locks or that token is granted; a warning fires if `addPad` would also unlock the same pad.
+
+Add the `comm_board` (puzzle) and `hover_test` (minigame) modules with `forge game settings update --game <id> --file settings.json` (or `forge game module add`). `comm_board` is puzzle-only (`winConditions: ['sequence']`). Hover lock-in is on the **encounter**, never on `hover_test` paramSpecs: `--lock-in-encounter` and `--lock-in-sets`. `--pattern` is a `CommPatternSpec` JSON (`rounds`, `defaultVariation`, `defaultSequenceSource`, `roundsSpec[]` with 1-based `sequence`). `hover_test.lanes` is a lane count, not a lock-in run count.
+
+```bash
+forge encounter create --game <id> --stage @stage-a --key enc-comm-lockin --name "Lock-in" --type puzzle --module comm_board --pattern '<json>' --tuning "Comm default" --continue-reset worldStart --play-mode adventure --json
+forge encounter create --game <id> --stage @stage-a --key enc-hover-test --name "Hover" --type minigame --module hover_test --lock-in-encounter @enc-comm-lockin --lock-in-sets @set-run-1,@set-run-2 --continue-reset worldStart --play-mode adventure --json
+```
+
+A comm-board tuning row should include `padCount`, `sequenceLengths` (int list, e.g. `[2,2]`), `missSpendsLife=true`, `missDamage` 10 or 20, and `missFeedback=static`. Optional encounter `retryAttempts` (>= 1); omit it for unlimited mid-sequence retries.
+
+#### `forge power`
+
+Pattern Echo is data (`behavior: echo_replay`), not a hardcoded power. The auto flag is `power_<key>` (so `--key pattern_echo` → `power_pattern_echo`).
+
+```bash
+forge power list --game <id> --json
+forge power create --game <id> --key pattern_echo --name "Pattern Echo" --charges-per-encounter 1 --behavior echo_replay [--icon-asset <id>] [--unlocks-on-flag <id|@key>] [--dry-run] --json
+```
+
+`chargesPerEncounter` is an integer >= 1 (default 1). There is no `chargesPerLock`. Use `unlockPower` and `addPowerCharges` effects to grant or grow it.
+
+#### `forge noise-profile`
+
+Noise is separate from miss-feedback static. Audio assets used as stages must have `kind: noise`.
+
+```bash
+forge audio import noise.wav --game <id> --kind noise --name "World comm noise" --json
+forge noise-profile list --game <id> --json
+forge noise-profile create --game <id> --key noise-world --name "World comm noise" --progresses-on round --stages '[{"index":1,"audioId":"<id>","label":"idle","loop":true}]' [--dry-run] --json
+forge noise-profile update @noise-world --game <id> [--name] [--progresses-on] [--stages] [--dry-run] --json
+forge world   create|update --game <id> --noise-profile @noise-world ...
+forge encounter create|update --game <id> --noise-profile @noise-world ...
+```
+
+`progressesOn` is `round`, `miss`, `lock`, or `encounter`. Encounter `noiseProfileId` overrides the world's. Stage `index` values are unique and contiguous from 1.
+
+#### Play modes, continues, and entry scenes
+
+```bash
+forge game settings play-modes set-defaults --game <id> [--dry-run]
+forge game settings life set --game <id> --continue-policy adventure=unlimited --continue-policy classic=gameOver
+forge scene create --game <id> --name "World Start" --json
+forge world create --game <id> --key world-a --name "World A" --entry-scene <sceneId> [--noise-profile @noise-world] --json
+forge stage create --game <id> --world @world-a --key stage-a --name "Stage A" --entry-scene <sceneId> --json
+```
+
+`continueReset` is `worldStart` ( `--continue-reset worldStart` on the encounter). `resumeCurrentLock` and `refillOnLockIn` are lint errors. An Adventure world with unlimited continues and no map must have `worlds[].entrySceneId`. A world with a map must have a `startNodeId` that resolves to a node whose stage has `entrySceneId`.
+
+#### Encounter `--phases`
+
+Two-phase fights (open the gate on `memory_pad`, then hack on `comm_board`) are one encounter with `phases[]`, not a lock-in chain (lock-in would implicit-grant shards). Top-level `moduleId` is phase 1. `onWin` fires after the last phase. A `comm_board` hack phase needs `padSource: unlockedShards` (or an explicit pad list). `memory_pad` export stamps attack kinds `damage`, `extendPattern`, `patternSwap`, and `glitchObscure`.
+
+```bash
+forge encounter create --game <id> --stage @stage-a --key enc-gate-two-phase --name "Gate two-phase" --type battle --module memory_pad --continue-reset worldStart --play-mode adventure --phases '[{"key":"open-the-gate","moduleId":"memory_pad"},{"key":"hack-the-drone","moduleId":"comm_board","padSource":"unlockedShards","pattern":{"rounds":2,"defaultVariation":"normal","defaultSequenceSource":"authored"}}]' --json
+```
+
+`themeSlots` use `forge definition theme-slot add --game <id> --key wrist_comm_hud --name "Wrist Comm HUD"` (create a definition first if the game has none). Optional `continue_screen` is the same command with `--key continue_screen`.
+
+---
 ### Enemies (2a)
 
 Game-level enemy records wrap a **character** (still poses only) plus a **module win condition**. No game names are hardcoded: character, module, win kinds, and pose slots come from that game's data. `attackTableId` is validated in 2b (same game and module). Encounter `enemies[]` links are validated in 2c.
@@ -2123,7 +2232,7 @@ When A4 portable export is implemented, the package should include the Game Defi
 
 ## Export manifest v3
 
-`forge export <game-id>` writes **manifest v3** by default (`schemaVersion` 3 plus `schemaMinor` 0). This is the Step 7 export contract, limited to records Forge already models (no comic pages in this release).
+`forge export <game-id>` writes **manifest v3** by default (`schemaVersion` 3 plus `schemaMinor` 1). This is the Step 7 / 3.1 export contract, limited to records Forge already models (no comic pages in this release).
 
 ```bash
 forge export <game-id> --dry-run --json
@@ -2135,9 +2244,9 @@ forge export schema --manifest-version 2
 
 v3 adds (Forge field names, not the Unity plan's renamed aliases):
 
-- Header: `schemaMinor`, UTC `exportedAt`, `forgeVersion` (git sha), `contentHash` (`sha256:` + digest of packaged files, excluding `manifest.json`), `game.key` when set, derived `game.startWorldId` (first world by `order`; omitted if the game has no worlds).
-- `settings` (the game's `Game.settings`), including optional `settings.playerLife` (`pointsPerHeart`, `startingHearts`, `maxHearts` if set, `heartsDisplay` `whole|half`, `refillOnEncounterStart`). When present, v3 also stamps export-only `newContainerArrivesFull: true` (`addHeartContainer` fills the new container; this is not written to studio.json).
-- `difficultyProfiles` (includes `heroHpMultiplier`), `worlds`, `stages`, `regions`, `encounters`, `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope` `game|world`), `triggers` (effects keep the keyed shape, e.g. `{ "addHeartContainer": { "count": 1 } }`), `revealTokens` as modeled, plus export-only `revealTokenRules` (`held: "savedCountPerType"`, `spenders: []` until spenders are authored, for example a safe-tile grid module), `tuningProfiles` from the game definition, `scenes`, plus `visualAssets` / `audioAssets` / `fonts` with package-relative paths and `sha256` when the source file can be read.
+- Header: `schemaMinor` (this Forge version stamps `1`), UTC `exportedAt`, `forgeVersion` (git sha), `contentHash` (packaged files plus canonical JSON blocks; `manifest.json` is excluded — see `EXPORT.md`), `game.key` when set, derived `game.startWorldId` (first world by `order`; omitted if the game has no worlds).
+- `settings` (the game's `Game.settings`), including optional `settings.playerLife` (`pointsPerHeart`, `startingHearts`, `maxHearts` if set, `heartsDisplay` `whole|half`, `refillOnEncounterStart`, `continuePolicy`), optional `settings.playModes`, and optional `settings.commBoard`. When `playerLife` is present, v3 also stamps export-only `newContainerArrivesFull: true` (`addHeartContainer` fills the new container; this is not written to studio.json). `themeSlots` is always emitted (possibly `[]`).
+- `difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; derived `map.nodes[].sceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope` `game|world`), `triggers` (effects keep the keyed shape, e.g. `{ "addHeartContainer": { "count": 1 } }`, plus `grantShard`, `addPad`, `unlockPower`, `addPowerCharges`), `revealTokens` as modeled, plus export-only `revealTokenRules` (`held: "savedCountPerType"`, `spenders: []` until spenders are authored, for example a safe-tile grid module), `tuningProfiles` from the game definition, `scenes`, `shards`, `shardSets`, `noiseProfiles`, `themeSlots`, plus `visualAssets` / `audioAssets` / `fonts` with package-relative paths and `sha256` when the source file can be read.
 - `validation` stamp from a pre-export run (broken required refs are errors; damage that is not an integer >= 0 and a multiple of 10 is an error; effect-order and unknown-effect issues are warnings unless an effect has no known key). Unity should revalidate and not trust the stamp alone.
 - Library files copy into `library/visuals|audio|fonts/` so they do not overwrite a Unity project's existing `assets/` or `audio/` folders.
 
@@ -2145,7 +2254,7 @@ v3 adds (Forge field names, not the Unity plan's renamed aliases):
 
 `--manifest-version 2` keeps v2 consumers working: `schemaVersion` 2, storyboards included, no v3 collections. Dry-run and `--target` do not write `studio.json`.
 
-See `EXPORT.md` (Schema Version 3) and `docs/export-manifest-schema-v3.json`.
+See `EXPORT.md` (Schema Version 3 / contentHash v3.1), `docs/export-manifest-schema-v3.json`, `docs/SHARDS_COMM_AUTHORING.md`, and the scratch packs under `docs/samples/export-manifest-v3.1*`.
 
 ## Export with Storyboards
 
