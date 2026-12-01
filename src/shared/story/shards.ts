@@ -253,7 +253,7 @@ function collectGrantRevealTokenIdsSafe(effects: Effect[] | undefined, into: Set
   }
 }
 
-/** A shard may belong to at most one set. */
+/** A shard in more than one set is a warning: hover lock-in runs may reuse the same board shards. */
 export function lintShardSetMembership(pipeline: AssetPipelineProject, gameId: string): ContentIssue[] {
   const issues: ContentIssue[] = []
   const owners = new Map<string, string[]>()
@@ -270,7 +270,7 @@ export function lintShardSetMembership(pipeline: AssetPipelineProject, gameId: s
     if (sets.length > 1) {
       const shard = findRecord(pipeline.shards || [], shardId, gameId)
       issues.push(
-        errorIssue(
+        warningIssue(
           `shards.${shard?.key || shardId}`,
           `Shard '${shard?.name || shardId}' appears in more than one set (${sets.join(', ')})`
         )

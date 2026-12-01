@@ -148,8 +148,9 @@ function testMembershipAndDefaults(): void {
   }
   pipeline.shardSets = [set, other]
   const membership = lintShardSetMembership(pipeline, 'game-a')
+  assert.equal(membership.filter((i) => i.level === 'error').length, 0, membership.map((i) => i.message).join('; '))
   assert.ok(
-    membership.some((i) => i.level === 'error' && /two sets|more than one|already belongs/i.test(i.message)),
+    membership.some((i) => i.level === 'warning' && /two sets|more than one|already belongs/i.test(i.message)),
     membership.map((i) => i.message).join('; ')
   )
 }
@@ -251,18 +252,14 @@ function testContentApply(): void {
   assert.ok(grant && 'grantShard' in grant)
   assert.equal(grant.grantShard.shardId, shards.find((s) => s.key === 'alpha')?.id)
 
-  try {
-    applyContentBundleIsolated(next, 'game-a', {
-      shardSets: [{ key: 'other', shardIds: ['@beta'], sequenceLength: 1, major: false }]
-    })
-    assert.fail('expected membership error')
-  } catch (err) {
-    assert.ok(err instanceof ContentApplyError)
-    assert.ok(
-      err.issues.some((i) => i.level === 'error' && /more than one set/.test(i.message)),
-      err instanceof Error ? err.message : String(err)
-    )
-  }
+  const { result: overlapResult } = applyContentBundleIsolated(next, 'game-a', {
+    shardSets: [{ key: 'other', shardIds: ['@beta'], sequenceLength: 1, major: false }]
+  })
+  assert.equal(overlapResult.issues.filter((i) => i.level === 'error').length, 0, overlapResult.issues.map((i) => i.message).join('; '))
+  assert.ok(
+    overlapResult.issues.some((i) => i.level === 'warning' && /more than one set/.test(i.message)),
+    overlapResult.issues.map((i) => i.message).join('; ')
+  )
 }
 
 function testLintGrantRevealAsShard(): void {
