@@ -576,7 +576,7 @@ where `<sha256>` is the lowercase hex SHA-256 of the **canonical JSON** of that 
 
 **Canonical JSON**
 
-- Object keys are sorted recursively with `localeCompare`.
+- Object keys are sorted recursively. Canonical key order follows JS object key enumeration (`JSON.stringify` of a plain object): integer-like keys (for example `"9"` and `"10"`) come first in ascending numeric order, then the remaining keys sorted with `localeCompare`. Implementations in other languages must match this.
 - Array order is preserved.
 - No whitespace (`JSON.stringify` of the key-sorted value).
 - Numbers use JavaScript / `JSON.stringify` formatting (`1.0` becomes `1`).
