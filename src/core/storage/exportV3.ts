@@ -236,6 +236,134 @@ export function collectContentHashBlocks(
   return entries
 }
 
+/** Loose slice used to collect contentHash file lines from manifest asset lists. */
+export interface ContentHashFileManifestSlice {
+  characters?: Array<{ poses?: Array<{ file?: string }> }>
+  clips?: Array<{ file?: string; thumbnail?: string }>
+  visualAssets?: Array<{ image?: string; states?: Array<{ file?: string }> }>
+  audioAssets?: Array<{ file?: string }>
+  fonts?: Array<{ file?: string }>
+}
+
+/**
+ * Package-relative files that contribute contentHash file lines. Only paths
+ * listed on these manifest arrays are included (deduped, first seen wins):
+ * characters[].poses[].file, clips[].file, clips[].thumbnail,
+ * visualAssets[].image, visualAssets[].states[].file, audioAssets[].file,
+ * fonts[].file. Generated contact sheets and shot previews are excluded
+ * unless a list entry points at them. manifest.json is never included.
+ */
+export function collectContentHashFileRels(manifest: ContentHashFileManifestSlice): string[] {
+  const rels: string[] = []
+  const seen = new Set<string>()
+  const add = (rel?: string) => {
+    const value = String(rel || '').trim()
+    if (!value || seen.has(value)) return
+    seen.add(value)
+    rels.push(value)
+  }
+  for (const character of manifest.characters || []) {
+    for (const pose of character.poses || []) add(pose.file)
+  }
+  for (const clip of manifest.clips || []) {
+    add(clip.file)
+    add(clip.thumbnail)
+  }
+  for (const asset of manifest.visualAssets || []) {
+    add(asset.image)
+    for (const state of asset.states || []) add(state.file)
+  }
+  for (const audio of manifest.audioAssets || []) add(audio.file)
+  for (const font of manifest.fonts || []) add(font.file)
+  return rels
+}
+
+export function collectContentHashFileEntries(
+  manifest: ContentHashFileManifestSlice,
+  hashOf: (rel: string) => string | undefined
+): Array<{ rel: string; sha256: string }> {
+  const entries: Array<{ rel: string; sha256: string }> = []
+  for (const rel of collectContentHashFileRels(manifest)) {
+    const sha256 = hashOf(rel)
+    if (sha256) entries.push({ rel, sha256 })
+  }
+  return entries
+}
+
+/** Hash listed files from an export directory (independent of how they were packaged). */
+export function collectContentHashFileEntriesFromDir(
+  manifest: ContentHashFileManifestSlice,
+  exportDir: string
+): Array<{ rel: string; sha256: string }> {
+  return collectContentHashFileEntries(manifest, (rel) => sha256File(join(exportDir, rel)))
+}
+
+/**
+ * UUID v5 namespace for export-only shot stills. Documented in EXPORT.md;
+ * ids are derived from the package-relative path so re-exports stay stable.
+ */
+export const EXPORT_STILL_UUID_NAMESPACE = 'e2f0c91a-7b3d-51a4-9c6e-4b0f1a2d3c4e'
+
+/** Deterministic UUID v5 for an export-only shot still. */
+export function exportStillAssetId(rel: string): string {
+  const ns = EXPORT_STILL_UUID_NAMESPACE.replace(/-/g, '')
+  const hash = createHash('sha1')
+    .update(Buffer.concat([Buffer.from(ns, 'hex'), Buffer.from(`export-still:${rel}`, 'utf8')]))
+    .digest()
+  hash[6] = (hash[6] & 0x0f) | 0x50
+  hash[8] = (hash[8] & 0x3f) | 0x80
+  const h = hash.toString('hex')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`
+}
+
+/**
+ * Studio visualAssets plus export-only entries for shot-referenced stills
+ * that are not already listed (legacy library/backgrounds copies and loose
+ * layer images). Export-only rows keep their packaged path and a stable id.
+ */
+export function listExportVisualAssets(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  dataDir?: string
+): ExportManifestVisualAsset[] {
+  const assets = (pipeline.visualAssets || [])
+    .filter((a) => a.gameId === gameId)
+    .map((a) => visualForExport(a, pipeline))
+  if (!dataDir) return assets
+  const listed = new Set<string>()
+  for (const asset of assets) {
+    if (asset.image) listed.add(asset.image)
+    for (const state of asset.states || []) {
+      if (state.file) listed.add(state.file)
+    }
+  }
+  const usedKeys = new Set(assets.map((a) => a.key).filter((k): k is string => Boolean(k)))
+  const extras: ExportManifestVisualAsset[] = []
+  for (const plan of collectShotStillFiles(pipeline, gameId, dataDir)) {
+    if (listed.has(plan.rel)) continue
+    const id = exportStillAssetId(plan.rel)
+    if (assets.some((a) => a.id === id) || extras.some((a) => a.id === id)) continue
+    const base = basename(plan.rel)
+    const ext = extname(base)
+    const stem = ext ? base.slice(0, -ext.length) : base
+    let key = `export_still_${stem}`.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '')
+    if (!key || usedKeys.has(key)) key = `export_still_${id.slice(0, 8)}`
+    usedKeys.add(key)
+    extras.push({
+      id,
+      key,
+      name: stem,
+      category: 'background',
+      defaultStateId: null,
+      image: plan.rel,
+      sha256: sha256File(plan.source)
+    })
+    listed.add(plan.rel)
+  }
+  extras.sort((a, b) => (a.image || '').localeCompare(b.image || '') || a.id.localeCompare(b.id))
+  return [...assets, ...extras]
+}
+
 /** Drop empty arrays, but always emit themeSlots (possibly []). */
 export function finalizeV3Collections<T extends Record<string, unknown>>(collections: T): T & { themeSlots: unknown[] } {
   const out = omitEmptyCollections(collections) as T & { themeSlots: unknown[] }
@@ -549,7 +677,7 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string,
 
   const game = (pipeline.games || []).find((g) => g.id === gameId)
   if (game) {
-    lintExportedRefs(buildV3Collections(pipeline, game), pipeline, gameId, result)
+    lintExportedRefs(buildV3Collections(pipeline, game, dataDir), pipeline, gameId, result)
   }
   if (dataDir) lintPackagedShotMedia(pipeline, gameId, dataDir, result)
 
@@ -1201,7 +1329,7 @@ function fontForExport(font: Font): ExportManifestFont {
   return out
 }
 
-export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): {
+export function buildV3Collections(pipeline: AssetPipelineProject, game: Game, dataDir?: string): {
   settings?: ExportManifestGameSettings
   difficultyProfiles?: AssetPipelineProject['difficultyProfiles']
   worlds?: AssetPipelineProject['worlds']
@@ -1263,7 +1391,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     revealTokenRules: DEFAULT_REVEAL_TOKEN_RULES,
     tuningProfiles: definition?.tuningProfiles,
     scenes: scenes.length > 0 ? scenes : undefined,
-    visualAssets: inGame(pipeline.visualAssets).map((a) => visualForExport(a, pipeline)),
+    visualAssets: listExportVisualAssets(pipeline, gameId, dataDir),
     noiseProfiles: inGame(pipeline.noiseProfiles),
     themeSlots: definition?.themeSlots,
     audioAssets: inGame(pipeline.audioAssets).map(audioForExport),

@@ -280,7 +280,12 @@ export interface ExportManifestVisualAsset {
   key?: string
   name: string
   category: string
-  /** Package-relative path (Forge studio field is `image`). */
+  /**
+   * Package-relative path (Forge studio field is `image`).
+   * Includes export-only entries for shot-referenced stills that are not
+   * studio visual assets; those keep their `library/backgrounds/…` path
+   * and a deterministic id (see EXPORT.md).
+   */
   image?: string
   sha256?: string
   pixelSize?: { width: number; height: number }

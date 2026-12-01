@@ -37,7 +37,7 @@
     },
     "contentHash": {
       "type": "string",
-      "description": "sha256:hex over packaged-file lines plus block:<name> lines for canonical JSON blocks (shards, shardSets, settings.commBoard, powers, noiseProfiles, themeSlots, playModes, encounterPhases, attackKinds, entryScenes). manifest.json is excluded. See EXPORT.md."
+      "description": "sha256:hex over file lines from characters[].poses[].file, clips[].file, clips[].thumbnail, visualAssets[].image, visualAssets[].states[].file, audioAssets[].file, and fonts[].file, plus block:<name> lines for canonical JSON blocks (shards, shardSets, settings.commBoard, powers, noiseProfiles, themeSlots, playModes, encounterPhases, attackKinds, entryScenes). Unlisted generated storyboard previews are excluded. manifest.json is excluded. See EXPORT.md."
     },
     "game": {
       "type": "object",
@@ -198,7 +198,8 @@
       "type": "array"
     },
     "visualAssets": {
-      "type": "array"
+      "type": "array",
+      "description": "Studio visual assets plus export-only shot-referenced stills (legacy library/backgrounds and loose layer images) so every hashed still is listed. See EXPORT.md contentHash."
     },
     "audioAssets": {
       "type": "array"

@@ -556,7 +556,17 @@ if (manifest.schemaVersion === 1 || !manifest.storyboards) {
 sha256: + hex(SHA-256 of the canonical line list, UTF-8)
 ```
 
-The canonical line list is the packaged-file lines and the JSON-block lines, **merged into one list**, sorted by the first field with `String.prototype.localeCompare`, then joined with `\n`. `manifest.json` is excluded (avoids a circular digest). Only packaged files (files actually copied into the export) contribute file lines.
+The canonical line list is the hashed-file lines and the JSON-block lines, **merged into one list**, sorted by the first field with `String.prototype.localeCompare`, then joined with `\n`. `manifest.json` is excluded (avoids a circular digest).
+
+**Hashed files** are exactly the package-relative paths listed on these manifest arrays (duplicates kept once, in first-seen order when collecting, then the line list is localeCompare-sorted):
+
+- `characters[].poses[].file`
+- `clips[].file` and `clips[].thumbnail`
+- `visualAssets[].image` and `visualAssets[].states[].file`
+- `audioAssets[].file`
+- `fonts[].file`
+
+Every hashed file must appear in one of those lists. Shot-referenced stills that are not studio visual assets (legacy `library/backgrounds/…` copies and loose layer images) are added to `visualAssets` at export time so they are listed and hashed. Their `id` is a deterministic UUID v5 of `export-still:<rel>` in namespace `e2f0c91a-7b3d-51a4-9c6e-4b0f1a2d3c4e`, `category` is `background`, and `image` keeps the packaged `library/backgrounds/…` path. Generated storyboard contact sheets and shot-preview PNGs under `storyboards/` are derived output: they are written into the export folder but are **not** hashed, unless a list entry already points at them (they currently do not).
 
 A packaged-file line is:
 
@@ -599,7 +609,7 @@ If a path is absent (`undefined` or `null` in the emitted manifest), that block 
 | `attackKinds` | An object map of `settings.modules[i].id` → `settings.modules[i].attackKinds`, only for modules that have an `attackKinds` field. Canonical JSON sorts the module-id keys. |
 | `entryScenes` | `{ "worlds": { "<worldId>": "<entrySceneId>" }, "stages": { "<stageId>": "<entrySceneId>" } }`, including only worlds and stages that have an `entrySceneId`. Derived `nodes[].sceneId` is not included; it follows `stages[].entrySceneId`. |
 
-Changing a covered collection, or adding or removing a packaged file, must change `contentHash`.
+Changing a covered collection, or adding or removing a listed hashed file, must change `contentHash`. Files that are copied into the package but are not on the lists above (generated contact sheets and shot previews) must not change `contentHash`.
 
 ### `settings` and player life
 
@@ -620,7 +630,7 @@ Changing a covered collection, or adding or removing a packaged file, must chang
 
 ### Collections (Forge shapes)
 
-`difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; when a `map` is present, each `nodes[]` also gets a derived `sceneId` from the stage's `entrySceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, and stamped miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), `shards`, `shardSets`, `noiseProfiles`, `themeSlots` (always emitted, possibly `[]`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read.
+`difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; when a `map` is present, each `nodes[]` also gets a derived `sceneId` from the stage's `entrySceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, and stamped miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), `shards`, `shardSets`, `noiseProfiles`, `themeSlots` (always emitted, possibly `[]`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read. `visualAssets` also includes export-only rows for shot-referenced stills that are not studio visual assets (see **contentHash (v3.1)**).
 
 `settings.playModes` and `settings.commBoard` (including `powers` and derived `pads[].shardId`) are stamped when authored. `settings.modules` may include stamped `attackKinds` (on `memory_pad`: `damage`, `extendPattern`, `patternSwap`, `glitchObscure`). Every exported flag ref (`shards[].collectedFlagId` / `lockedFlagId`, `settings.commBoard.powers[].flagId` and `unlocksOn.flagId`, conditions, effects, reveal-token `flagId`, and any other `flagId`) is the matching `flags[].id`. `@key` and bare-key aliases are resolved at export time and are not rewritten in the studio. An export that still contains a ref starting with `@`, or a flag ref that does not resolve to a flag id, is an error.
 
@@ -647,7 +657,7 @@ Export runs validation first and writes `validation: { ok, at, errors, warnings,
   library/backgrounds/…
 ```
 
-Every file a storyboard shot references (background stills, clips, layer images/poses, audio) is packaged, and `backgroundFile` / `imagePath` / `clipFile` / `poseFile` point at those package-relative paths — not studio `assets/` or `backgrounds/` paths. `library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`.
+Every file a storyboard shot references (background stills, clips, layer images/poses, audio) is packaged, and `backgroundFile` / `imagePath` / `clipFile` / `poseFile` point at those package-relative paths — not studio `assets/` or `backgrounds/` paths. Loose shot stills also appear in `visualAssets` so they are part of `contentHash`. Export may also write derived `storyboards/<id>-contact-sheet.png` and `storyboards/<id>/shot-N.png` previews; those files are not listed on a hashed manifest array and are not part of `contentHash`. `library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`. Forge does not write a `storyboard.json` sidecar; runtime shot lists live in `manifest.json` `storyboards[]`.
 
 ### v2 compatibility
 
@@ -671,6 +681,7 @@ Every file a storyboard shot references (background stills, clips, layer images/
 - **Types**: `src/shared/types/exportManifest.ts`
 - **Service**: `src/core/storage/exportService.ts`, `src/core/storage/exportV3.ts`
 - **CLI**: `src/cli/commands/export.ts`, `CLI.md`
-- **Tests**: `scripts/test-shards-comm-mac.sh`, `src/core/storage/exportV3.test.ts`, `src/core/storage/exportManifestV31.fixture.test.ts`
+- **Tests**: `scripts/test-shards-comm-mac.sh`, `src/core/storage/exportV3.test.ts`, `src/core/storage/exportManifestV31.fixture.test.ts`, `src/core/storage/exportPackaging.test.ts`
+- **Hash check**: `scripts/recompute-export-content-hash.mjs <export-dir>` recomputes `contentHash` from the listed manifest arrays and block lines
 - **Fixtures**: `docs/samples/export-manifest-v3.1/`
 - **Authoring**: `docs/SHARDS_COMM_AUTHORING.md`, `CLI.md`

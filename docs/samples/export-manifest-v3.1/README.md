@@ -1,6 +1,6 @@
 # Export manifest 3.1 fixture
 
-Scratch sample pack for the shipped export 3.1 contract: `schemaVersion` 3, `schemaMinor` 1, and `contentHash` coverage of packaged files plus the canonical JSON blocks.
+Scratch sample pack for the shipped export 3.1 contract: `schemaVersion` 3, `schemaMinor` 1, and `contentHash` coverage of files listed on the manifest asset arrays plus the canonical JSON blocks.
 
 Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. The pack game is a generic "Export 3.1 Sample". It is not a live title export.
 
@@ -12,7 +12,7 @@ This is the **complete 3.1 fixture** (`schemaVersion` 3, `schemaMinor` 1) with e
 sha256:19a56287e56cac496db2e0fbf4d86fca69aeef8a90d8fe0f9fe3d62d5cc1cbab
 ```
 
-Recompute it with `npx tsx --tsconfig tsconfig.node.json src/core/storage/exportManifestV31.fixture.test.ts`. The exact hash algorithm is in `EXPORT.md` (contentHash v3.1).
+Recompute it with `npx tsx --tsconfig tsconfig.node.json src/core/storage/exportManifestV31.fixture.test.ts`, or `node scripts/recompute-export-content-hash.mjs docs/samples/export-manifest-v3.1`. The exact hash algorithm is in `EXPORT.md` (contentHash v3.1). The fixture hash is unchanged by the listed-file rule because this pack has no unlisted packaged files.
 
 ## What it contains
 

@@ -5,7 +5,12 @@ import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import type { AssetPipelineProject, Game, StoryboardShot, VisualAsset } from '@shared/types/assetPipeline'
 import {
+  collectContentHashFileEntriesFromDir,
+  collectContentHashFileRels,
   collectPackagedFiles,
+  computeContentHash,
+  exportStillAssetId,
+  listExportVisualAssets,
   lintPackagedShotMedia,
   planExportFile,
   validateExportV3
@@ -190,6 +195,99 @@ describe('export packaging for shot media', () => {
         result.errors.some((m) => m.includes('backgroundFile') && m.includes('missing')),
         result.errors
       )
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+
+describe('contentHash listed files and export-only stills', () => {
+  it('adds loose shot stills to visualAssets with a stable id and hashes only listed files', () => {
+    const root = mkdtempSync(join(tmpdir(), 'forge-hash-lists-'))
+    try {
+      const assetPath = join(root, 'assets', 'asset-1', 'image.png')
+      const stillPath = join(root, 'backgrounds', '01_establish.png')
+      writePng(assetPath)
+      writePng(stillPath)
+      const asset: VisualAsset = {
+        id: 'asset-1',
+        gameId: 'game-a',
+        name: 'Stage',
+        category: 'background',
+        tags: [],
+        defaultStateId: null,
+        image: assetPath,
+        schemaVersion: 2,
+        createdAt: now,
+        updatedAt: now
+      }
+      const p = pipeline({
+        visualAssets: [asset],
+        storyboards: [
+          {
+            id: 'sb-1',
+            gameId: 'game-a',
+            name: 'Board',
+            shotIds: ['shot-lib', 'shot-legacy'],
+            createdAt: now,
+            updatedAt: now
+          }
+        ],
+        storyboardShots: [
+          shot({ id: 'shot-lib', name: 'Lib', backgroundVisualAssetId: 'asset-1' }),
+          shot({ id: 'shot-legacy', name: 'Legacy', backgroundImage: 'backgrounds/01_establish.png' })
+        ]
+      })
+      const visuals = listExportVisualAssets(p, 'game-a', root)
+      const looseRel = 'library/backgrounds/01_establish.png'
+      const studio = visuals.find((v) => v.id === 'asset-1')
+      const loose = visuals.find((v) => v.image === looseRel)
+      assert.equal(studio?.image, 'library/visuals/asset-1.png')
+      assert.ok(loose, 'expected an export-only visual for the loose still')
+      assert.equal(loose?.id, exportStillAssetId(looseRel))
+      assert.equal(listExportVisualAssets(p, 'game-a', root).find((v) => v.image === looseRel)?.id, loose?.id)
+      assert.equal(loose?.category, 'background')
+      assert.equal(loose?.name, '01_establish')
+      assert.ok(loose?.sha256)
+
+      const manifest = {
+        characters: [{ poses: [{ file: 'poses/hero_ready.png' }] }],
+        clips: [{ file: 'clips/intro.mp4', thumbnail: 'clips/intro_thumb.png' }],
+        visualAssets: visuals,
+        audioAssets: [{ file: 'library/audio/a.wav' }],
+        fonts: []
+      }
+      const rels = collectContentHashFileRels(manifest)
+      assert.ok(rels.includes('library/visuals/asset-1.png'))
+      assert.ok(rels.includes(looseRel))
+      assert.ok(rels.includes('poses/hero_ready.png'))
+      assert.ok(rels.includes('clips/intro.mp4'))
+      assert.ok(rels.includes('clips/intro_thumb.png'))
+      assert.equal(
+        rels.includes('storyboards/sb-1-contact-sheet.png'),
+        false,
+        'generated contact sheets must not be hashed'
+      )
+
+      const exportDir = join(root, 'export')
+      mkdirSync(join(exportDir, 'library', 'backgrounds'), { recursive: true })
+      mkdirSync(join(exportDir, 'library', 'visuals'), { recursive: true })
+      mkdirSync(join(exportDir, 'storyboards'), { recursive: true })
+      writePng(join(exportDir, looseRel))
+      writePng(join(exportDir, 'library/visuals/asset-1.png'))
+      writePng(join(exportDir, 'storyboards/sb-1-contact-sheet.png'))
+      const hashed = collectContentHashFileEntriesFromDir(
+        { visualAssets: visuals },
+        exportDir
+      )
+      const hashedRels = hashed.map((e) => e.rel).sort()
+      assert.deepEqual(hashedRels, [looseRel, 'library/visuals/asset-1.png'].sort())
+      const withSheet = computeContentHash([
+        ...hashed,
+        { rel: 'storyboards/sb-1-contact-sheet.png', sha256: 'deadbeef' }
+      ])
+      assert.notEqual(withSheet, computeContentHash(hashed))
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

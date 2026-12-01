@@ -19,9 +19,12 @@ import {
 import {
   buildV3Collections,
   collectContentHashBlocks,
+  collectContentHashFileEntries,
   collectPackagedFiles,
+  collectPoseAndClipFiles,
   computeContentHash,
   finalizeV3Collections,
+  listExportVisualAssets,
   planExportFile,
   pickStartWorldId,
   resolveForgeVersion,
@@ -264,6 +267,10 @@ export async function generateManifest(
   const pipeline = await getAssetPipeline(dataDirOverride)
   const dataDir = getDataDir(dataDirOverride)
   const looseStillUsed = new Map<string, string>()
+  const exportVisuals = listExportVisualAssets(pipeline, game.id, dataDir)
+  const visualIdByImage = new Map(
+    exportVisuals.filter((asset) => asset.image).map((asset) => [asset.image as string, asset.id])
+  )
   const characters = pipeline.characters.filter(c => c.gameId === game.id)
   
   const manifestCharacters: ExportManifestCharacter[] = []
@@ -371,6 +378,8 @@ export async function generateManifest(
         
         const bgResolved = resolveShotBackgroundImagePath(shot, pipeline)
         const backgroundFile = planExportFile(pipeline, game.id, dataDir, bgResolved.path, looseStillUsed)?.rel
+        const backgroundVisualAssetId =
+          shot.backgroundVisualAssetId || (backgroundFile ? visualIdByImage.get(backgroundFile) : undefined)
 
         return {
           id: shot.id,
@@ -379,18 +388,19 @@ export async function generateManifest(
           aspectRatio: shot.aspectRatio,
           backgroundImage: shot.backgroundImage,
           backgroundClipId: shot.backgroundClipId,
-          backgroundVisualAssetId: shot.backgroundVisualAssetId,
+          backgroundVisualAssetId,
           backgroundAssetStateId: shot.backgroundAssetStateId,
           backgroundFile,
           backgroundKeys: (shot.backgroundKeys || []).map((key) => {
             const keyResolved = resolveBackgroundStillRefs(backgroundKeyRefs(key), pipeline, shot.id)
+            const keyFile = planExportFile(pipeline, game.id, dataDir, keyResolved.path, looseStillUsed)?.rel
             return {
               id: key.id,
               t: key.t,
-              backgroundVisualAssetId: key.backgroundVisualAssetId,
+              backgroundVisualAssetId: key.backgroundVisualAssetId || (keyFile ? visualIdByImage.get(keyFile) : undefined),
               backgroundAssetStateId: key.backgroundAssetStateId,
               backgroundImage: key.backgroundImage,
-              backgroundFile: planExportFile(pipeline, game.id, dataDir, keyResolved.path, looseStillUsed)?.rel
+              backgroundFile: keyFile
             }
           }),
           layers,
@@ -437,28 +447,27 @@ export async function generateManifest(
   }))
 
   const v3 = validateExportV3(pipeline, game.id, dataDir)
-  const collections = finalizeV3Collections(buildV3Collections(pipeline, game))
-  const hashEntries: Array<{ rel: string; sha256: string }> = []
-  for (const ch of charactersWithHash) {
-    for (const pose of ch.poses) {
-      if (pose.sha256) hashEntries.push({ rel: pose.file, sha256: pose.sha256 })
+  const collections = finalizeV3Collections(buildV3Collections(pipeline, game, dataDir))
+  const sourceByRel = new Map<string, string>()
+  for (const planned of [
+    ...collectPoseAndClipFiles(pipeline, game.id),
+    ...collectPackagedFiles(pipeline, game.id, dataDir)
+  ]) {
+    sourceByRel.set(planned.rel, planned.source)
+  }
+  const hashEntries = collectContentHashFileEntries(
+    {
+      characters: charactersWithHash,
+      clips: manifestClips,
+      visualAssets: collections.visualAssets,
+      audioAssets: collections.audioAssets,
+      fonts: collections.fonts
+    },
+    (rel) => {
+      const source = sourceByRel.get(rel)
+      return source ? sha256File(source) : undefined
     }
-  }
-  for (const clip of manifestClips) {
-    const src = pipeline.clips.find((c) => c.id === clip.id)
-    if (src) {
-      const hash = sha256File(src.file)
-      if (hash) hashEntries.push({ rel: clip.file, sha256: hash })
-      if (src.thumbnail) {
-        const thumbHash = sha256File(src.thumbnail)
-        if (thumbHash) hashEntries.push({ rel: clip.thumbnail, sha256: thumbHash })
-      }
-    }
-  }
-  for (const planned of collectPackagedFiles(pipeline, game.id, dataDir)) {
-    const hash = sha256File(planned.source)
-    if (hash) hashEntries.push({ rel: planned.rel, sha256: hash })
-  }
+  )
 
   const startWorldId = pickStartWorldId(pipeline, game.id)
   return {
