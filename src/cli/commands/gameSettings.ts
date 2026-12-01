@@ -992,6 +992,46 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
         process.exit(1)
       }
     })
+  playCmd
+    .command('set')
+    .description('Replace settings.playModes with a JSON array of { key, name, default? }')
+    .requiredOption('--game <id>', 'Game ID')
+    .requiredOption('--modes <json>', 'JSON array of play modes')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        let parsed: unknown
+        try {
+          parsed = JSON.parse(String(options.modes))
+        } catch {
+          throw new Error('--modes must be a JSON array of { key, name, default? }')
+        }
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          throw new Error('--modes must be a non-empty JSON array of { key, name, default? }')
+        }
+        const modes = parsed.map((raw, i) => {
+          const obj = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+          if (!obj) throw new Error(`--modes[${i}] must be an object`)
+          const key = String(obj.key || '').trim()
+          const name = String(obj.name || key).trim()
+          if (!key) throw new Error(`--modes[${i}].key is required`)
+          const mode: { key: string; name: string; default?: boolean } = { key, name }
+          if (obj.default !== undefined) mode.default = Boolean(obj.default)
+          return mode
+        })
+        const saved = await setPlayModes(String(opts.game), modes, {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun)
+        })
+        printOrJson({ playModes: saved, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would set' : 'Set'} play modes: ${saved.map((m) => m.key).join(', ')}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
 }
 
 function collect(value: string, previous: string[]): string[] {

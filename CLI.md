@@ -142,7 +142,7 @@ forge game settings life clear --game <id> [--dry-run] [--json]
 forge game settings play-modes set-defaults --game <id> [--dry-run]
 ```
 
-`--continue-policy` is repeatable (`adventure=unlimited`, `classic=gameOver`). `play-modes set-defaults` stamps `adventure` (default) and `classic`. See **Shards, comm board, and campaign** below.
+`--continue-policy` is repeatable (`adventure=unlimited`, `classic=gameOver`). `play-modes set-defaults` stamps `adventure` (default) and `classic`. `play-modes set --modes '<json>'` replaces the list (for example adventure only). See **Shards, comm board, and campaign** below.
 
 `refillLife: true` restores life to the current max. It is refused on `onEncounterLose` and `Encounter.onLose`. `addHeartContainer: { count }` raises max life, capped at `maxHearts`. When `playerLife` is set, damage values that are not a multiple of `pointsPerHeart/2` warn (tuning `*Damage` / `damagePerHit`, attack-table `damage`). A trigger with `grantRevealToken` and no `addHeartContainer` warns unless `RevealToken.grantsHeartContainer` is `false`. `Encounter.onLose` may `startEncounter` the same encounter (self-restart) with no loop error. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. `content apply` / `content export` round-trip `playerLife` and the new effects. Export manifest **v3** includes `settings.playerLife` with Forge field names (`pointsPerHeart`, `startingHearts`, `maxHearts`, `heartsDisplay`, `refillOnEncounterStart`). `--manifest-version 2` omits those v3 collections.
 
@@ -272,6 +272,7 @@ forge encounter create|update --game <id> --noise-profile @noise-world ...
 
 ```bash
 forge game settings play-modes set-defaults --game <id> [--dry-run]
+forge game settings play-modes set --game <id> --modes '[{"key":"adventure","name":"Adventure","default":true}]' [--dry-run]
 forge game settings life set --game <id> --continue-policy adventure=unlimited --continue-policy classic=gameOver
 forge scene create --game <id> --name "World Start" --json
 forge world create --game <id> --key world-a --name "World A" --entry-scene <sceneId> [--noise-profile @noise-world] --json
