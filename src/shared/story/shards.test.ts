@@ -12,6 +12,7 @@ import { ContentApplyError } from '../worldContent/issues'
 import {
   applyGrantShard,
   defaultSetSequence,
+  exportShardRecord,
   ensureShardFlags,
   lintShardSetMembership,
   lintShardsAndSets,
@@ -275,12 +276,23 @@ function testLintGrantRevealAsShard(): void {
   assert.ok(effectIssues.some((i) => /grantRevealToken cannot target shard/.test(i.message)))
 }
 
+function testExportFlagRefs(): void {
+  const pipeline = base()
+  const shard = addShard(pipeline, { id: 'sh-a', key: 'alpha', name: 'Alpha', color: '#ABC', padIndex: 1 })
+  const exported = exportShardRecord(pipeline, shard)
+  assert.equal(exported.collectedFlagId, 'shard_alpha')
+  assert.equal(exported.lockedFlagId, 'locked_shard_alpha')
+  assert.notEqual(exported.collectedFlagId, shard.collectedFlagId)
+  assert.equal(pipeline.flags.find((f) => f.id === shard.collectedFlagId)?.key, 'shard_alpha')
+}
+
 function main(): void {
   testValidateAndFlags()
   testMembershipAndDefaults()
   testGrantShardAndTrigger()
   testContentApply()
   testLintGrantRevealAsShard()
+  testExportFlagRefs()
   console.log('\n✓ shard catalog tests passed')
 }
 

@@ -527,20 +527,28 @@ export function applyGrantShard(
   return granted
 }
 
-export function exportShardRecord(shard: GameShard): Omit<GameShard, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'gameId'> & { gameId: string } {
-  const out: Record<string, unknown> = {
-    id: shard.id,
-    gameId: shard.gameId,
-    key: shard.key,
-    name: shard.name,
-    color: shard.color,
-    padIndex: shard.padIndex,
-    collectedFlagId: shard.collectedFlagId,
-    lockedFlagId: shard.lockedFlagId
+/**
+ * Export a flag ref as the flag's key (shard_<key> / locked_shard_<key>).
+ * Studio storage keeps the flag uuid; Unity joins flags by key.
+ */
+export function exportFlagRef(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  flagId: string | undefined
+): string {
+  const raw = String(flagId || '').trim()
+  if (!raw) return ''
+  const flag = findRecord(pipeline.flags || [], raw, gameId)
+  return flag?.key || raw
+}
+
+export function exportShardRecord(pipeline: AssetPipelineProject, shard: GameShard): GameShard {
+  const out: GameShard = {
+    ...shard,
+    collectedFlagId: exportFlagRef(pipeline, shard.gameId, shard.collectedFlagId),
+    lockedFlagId: exportFlagRef(pipeline, shard.gameId, shard.lockedFlagId)
   }
-  if (shard.symbolAssetId) out.symbolAssetId = shard.symbolAssetId
-  if (shard.toneAudioId) out.toneAudioId = shard.toneAudioId
-  return out as Omit<GameShard, 'schemaVersion' | 'createdAt' | 'updatedAt' | 'gameId'> & { gameId: string }
+  return out
 }
 
 export function exportShardSetRecord(set: ShardSet, shards: GameShard[]): Record<string, unknown> {

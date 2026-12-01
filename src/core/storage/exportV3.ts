@@ -30,7 +30,7 @@ import type {
 import { findRecord } from '../../shared/story/conditions'
 import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
-import { defaultSetSequence, lintShardsAndSets } from '../../shared/story/shards'
+import { defaultSetSequence, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -615,7 +615,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     flags: inGame(pipeline.flags),
     triggers: inGame(pipeline.triggers),
     revealTokens: inGame(pipeline.revealTokens),
-    shards: inGame(pipeline.shards),
+    shards: inGame(pipeline.shards).map((shard) => exportShardRecord(pipeline, shard)),
     shardSets: inGame(pipeline.shardSets).map((set) => {
       const rec = { ...set }
       if (!rec.sequence || rec.sequence.length === 0) {
