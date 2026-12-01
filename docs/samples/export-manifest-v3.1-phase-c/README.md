@@ -2,9 +2,9 @@
 
 Scratch sample pack for campaign growth (`settings.commBoard`), Pattern Echo, pattern modes, noise profiles, play modes / continue policy, entry scenes, and a two-phase Gate encounter.
 
-Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. `schemaMinor` stays 0 until Phase D stamps 1.
+Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. The pack game is a generic "Comm Campaign Sample". It is not a live title export.
 
-The pack game is a generic "Comm Campaign Sample". It is not a live title export.
+This is a **historical Phase C snapshot** (`schemaMinor` 0), captured before Phase D stamped `schemaMinor` 1. The shipped 3.1 pack is [`../export-manifest-v3.1/`](../export-manifest-v3.1/). Authoring: `docs/SHARDS_COMM_AUTHORING.md`. Contract: `EXPORT.md`.
 
 ## What it contains
 

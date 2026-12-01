@@ -4,6 +4,8 @@ Scratch sample pack for the shipped export 3.1 contract: `schemaVersion` 3, `sch
 
 Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. The pack game is a generic "Export 3.1 Sample". It is not a live title export.
 
+This is the **complete 3.1 fixture** (`schemaVersion` 3, `schemaMinor` 1) with every `contentHash` JSON block present. Historical per-phase snapshots (`schemaMinor` 0, earlier collections only) are in the sibling `export-manifest-v3.1-phase-a`, `-phase-b`, and `-phase-c` folders. Authoring: `docs/SHARDS_COMM_AUTHORING.md`. CLI coverage: `scripts/test-shards-comm-mac.sh`.
+
 ## Expected contentHash
 
 ```
@@ -35,4 +37,4 @@ From the repo root, after `npm run build`, using Node 24. Author into an isolate
 node out/cli/forge.js --data-dir "$DATA" export "$GAME_ID" --manifest-version 3 --target /tmp/forge-phase-d-export
 ```
 
-Do not point `--data-dir` at the live studio. A fresh `--data-dir` may also contain seed games; export the sample game id.
+Do not point `--data-dir` at the live studio. A fresh `--data-dir` may also contain seed games; export the sample game id. A full command walkthrough is in `docs/SHARDS_COMM_AUTHORING.md`.

@@ -2,9 +2,9 @@
 
 Scratch sample pack for the `comm_board` module, hover lock-in chains, `CommPatternSpec`, miss-life params, and `retryAttempts`.
 
-Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. `schemaMinor` stays 0 until Phase D stamps 1. `noiseProfileId` and Pattern Echo stay in Phase C.
+Generated from an isolated `FORGE_DATA_DIR` / `--data-dir` studio, not the live studio. The pack game is a generic "Comm Board Sample". It is not a live title export.
 
-The pack game is a generic "Comm Board Sample". It is not a live title export.
+This is a **historical Phase B snapshot** (`schemaMinor` 0), captured before Phase D stamped `schemaMinor` 1. `noiseProfileId` and Pattern Echo stay in Phase C. The shipped 3.1 pack is [`../export-manifest-v3.1/`](../export-manifest-v3.1/). Authoring: `docs/SHARDS_COMM_AUTHORING.md`. Contract: `EXPORT.md`.
 
 ## What it contains
 
