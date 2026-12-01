@@ -220,9 +220,9 @@ async function testStatusCommand() {
     assertEqual(result.exitCode, 0, 'Should exit with code 0')
     
     const status = JSON.parse(result.stdout)
-    assertEqual(status.projects, 1, 'Should have 1 project')
+    assertEqual(status.legacyProjects, 1, 'Should have 1 legacy project')
     assertEqual(status.games, 1, 'Should have 1 game')
-    assert(Array.isArray(status.details), 'Should have details array')
+    assert(Array.isArray(status.gameDetails), 'Should have gameDetails array')
     
     console.log('✓ forge status test passed')
   } finally {
