@@ -539,13 +539,67 @@ if (manifest.schemaVersion === 1 || !manifest.storyboards) {
 | Field | Notes |
 | --- | --- |
 | `schemaVersion` | `3` |
-| `schemaMinor` | `0` (additive). Readers should warn on a newer minor and ignore unknown optional fields. Unknown major is an error. |
+| `schemaMinor` | `1` (additive). This Forge version always stamps `1` on a v3 manifest. Readers should warn on a newer minor and ignore unknown optional fields. Unknown major is an error. `schemaMinor` is not a required import check. Omitted from `--manifest-version 2`. |
 | `exportedAt` | UTC ISO 8601 (`…Z`) |
 | `forgeVersion` | Git sha of the Forge checkout, or `0.1.0` if git is unavailable |
-| `contentHash` | `sha256:` plus a digest of packaged files (`relative path` + file sha256, sorted). `manifest.json` is excluded so the hash is not circular. |
+| `contentHash` | See **contentHash (v3.1)** below. |
 | `game.id`, `game.name`, `game.engine` | Unchanged from v2 |
 | `game.key` | Included when the game has a key |
 | `game.startWorldId` | **Export-only**, derived from the first world by `order` (then name). Omitted when the game has no worlds. |
+
+
+### contentHash (v3.1)
+
+`contentHash` is:
+
+```
+sha256: + hex(SHA-256 of the canonical line list, UTF-8)
+```
+
+The canonical line list is the packaged-file lines and the JSON-block lines, **merged into one list**, sorted by the first field with `String.prototype.localeCompare`, then joined with `\n`. `manifest.json` is excluded (avoids a circular digest). Only packaged files (files actually copied into the export) contribute file lines.
+
+A packaged-file line is:
+
+```
+<rel> <sha256>
+```
+
+where `<rel>` is the package-relative path (forward slashes) and `<sha256>` is the lowercase hex SHA-256 of the file bytes.
+
+A JSON-block line is:
+
+```
+block:<name> <sha256>
+```
+
+where `<sha256>` is the lowercase hex SHA-256 of the **canonical JSON** of that block, encoded as UTF-8.
+
+**Canonical JSON**
+
+- Object keys are sorted recursively with `localeCompare`.
+- Array order is preserved.
+- No whitespace (`JSON.stringify` of the key-sorted value).
+- Numbers use JavaScript / `JSON.stringify` formatting (`1.0` becomes `1`).
+- `undefined` object values are omitted; `null` is kept.
+
+**Blocks and the manifest paths they cover**
+
+If a path is absent (`undefined` or `null` in the emitted manifest), that block line is **omitted**. An empty array or empty object still emits a line.
+
+| `block:<name>` | Covered path / shape |
+| --- | --- |
+| `shards` | `shards` (the exported array). |
+| `shardSets` | `shardSets`. |
+| `settings.commBoard` | `settings.commBoard` (the full object, including `powers` and `pads`). |
+| `powers` | `settings.commBoard.powers`. |
+| `noiseProfiles` | `noiseProfiles`. |
+| `themeSlots` | `themeSlots`. A 3.1 manifest always emits this collection (possibly `[]`). |
+| `playModes` | `settings.playModes`. |
+| `encounterPhases` | An object map of `encounters[i].id` → `encounters[i].phases`, only for encounters that have a `phases` field. Canonical JSON sorts the encounter-id keys. |
+| `attackKinds` | An object map of `settings.modules[i].id` → `settings.modules[i].attackKinds`, only for modules that have an `attackKinds` field. Canonical JSON sorts the module-id keys. |
+| `entryScenes` | `{ "worlds": { "<worldId>": "<entrySceneId>" }, "stages": { "<stageId>": "<entrySceneId>" } }`, including only worlds and stages that have an `entrySceneId`. Derived `nodes[].sceneId` is not included; it follows `stages[].entrySceneId`. |
+
+Changing a covered collection, or adding or removing a packaged file, must change `contentHash`.
 
 ### `settings` and player life
 

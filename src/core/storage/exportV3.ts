@@ -123,6 +123,123 @@ export function computeContentHash(entries: Array<{ rel: string; sha256: string 
   return `sha256:${createHash('sha256').update(lines, 'utf8').digest('hex')}`
 }
 
+/**
+ * Canonical JSON for contentHash blocks: keys sorted recursively with
+ * localeCompare, no whitespace, UTF-8, JS number formatting, array order
+ * preserved. Undefined object values are omitted (JSON.stringify rules).
+ */
+export function canonicalizeForHash(value: unknown): unknown {
+  if (value === null || typeof value !== 'object') return value
+  if (Array.isArray(value)) return value.map(canonicalizeForHash)
+  const obj = value as Record<string, unknown>
+  const out: Record<string, unknown> = {}
+  for (const key of Object.keys(obj).sort((a, b) => a.localeCompare(b))) {
+    const v = obj[key]
+    if (v === undefined) continue
+    out[key] = canonicalizeForHash(v)
+  }
+  return out
+}
+
+export function canonicalJson(value: unknown): string {
+  return JSON.stringify(canonicalizeForHash(value))
+}
+
+export function hashCanonicalJson(value: unknown): string {
+  return createHash('sha256').update(canonicalJson(value), 'utf8').digest('hex')
+}
+
+/** Loose slice of a v3.1 manifest used to collect contentHash JSON blocks. */
+export interface ContentHashManifestSlice {
+  shards?: unknown
+  shardSets?: unknown
+  settings?: {
+    commBoard?: { powers?: unknown }
+    playModes?: unknown
+    modules?: Array<{ id?: string; attackKinds?: unknown }>
+  }
+  noiseProfiles?: unknown
+  themeSlots?: unknown
+  encounters?: Array<{ id?: string; phases?: unknown }>
+  worlds?: Array<{ id?: string; entrySceneId?: string }>
+  stages?: Array<{ id?: string; entrySceneId?: string }>
+}
+
+function encounterPhasesBlock(
+  encounters?: ContentHashManifestSlice['encounters']
+): Record<string, unknown> | undefined {
+  if (!encounters?.length) return undefined
+  const out: Record<string, unknown> = {}
+  for (const enc of encounters) {
+    if (!enc?.id || enc.phases === undefined) continue
+    out[enc.id] = enc.phases
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function attackKindsBlock(
+  modules?: NonNullable<ContentHashManifestSlice['settings']>['modules']
+): Record<string, unknown> | undefined {
+  if (!modules?.length) return undefined
+  const out: Record<string, unknown> = {}
+  for (const mod of modules) {
+    if (!mod?.id || mod.attackKinds === undefined) continue
+    out[mod.id] = mod.attackKinds
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+function entryScenesBlock(
+  worlds?: ContentHashManifestSlice['worlds'],
+  stages?: ContentHashManifestSlice['stages']
+): { worlds: Record<string, string>; stages: Record<string, string> } | undefined {
+  const worldsMap: Record<string, string> = {}
+  const stagesMap: Record<string, string> = {}
+  for (const world of worlds || []) {
+    if (world?.id && world.entrySceneId) worldsMap[world.id] = world.entrySceneId
+  }
+  for (const stage of stages || []) {
+    if (stage?.id && stage.entrySceneId) stagesMap[stage.id] = stage.entrySceneId
+  }
+  if (!Object.keys(worldsMap).length && !Object.keys(stagesMap).length) return undefined
+  return { worlds: worldsMap, stages: stagesMap }
+}
+
+/**
+ * One `block:<name>` entry per present JSON block. Absent or null paths are
+ * omitted (no line). Empty arrays and empty objects still emit a line.
+ * See EXPORT.md for the path each name covers.
+ */
+export function collectContentHashBlocks(
+  manifest: ContentHashManifestSlice
+): Array<{ rel: string; sha256: string }> {
+  const pairs: Array<{ name: string; value: unknown }> = [
+    { name: 'shards', value: manifest.shards },
+    { name: 'shardSets', value: manifest.shardSets },
+    { name: 'settings.commBoard', value: manifest.settings?.commBoard },
+    { name: 'powers', value: manifest.settings?.commBoard?.powers },
+    { name: 'noiseProfiles', value: manifest.noiseProfiles },
+    { name: 'themeSlots', value: manifest.themeSlots },
+    { name: 'playModes', value: manifest.settings?.playModes },
+    { name: 'encounterPhases', value: encounterPhasesBlock(manifest.encounters) },
+    { name: 'attackKinds', value: attackKindsBlock(manifest.settings?.modules) },
+    { name: 'entryScenes', value: entryScenesBlock(manifest.worlds, manifest.stages) }
+  ]
+  const entries: Array<{ rel: string; sha256: string }> = []
+  for (const { name, value } of pairs) {
+    if (value === undefined || value === null) continue
+    entries.push({ rel: `block:${name}`, sha256: hashCanonicalJson(value) })
+  }
+  return entries
+}
+
+/** Drop empty arrays, but always emit themeSlots (possibly []). */
+export function finalizeV3Collections<T extends Record<string, unknown>>(collections: T): T & { themeSlots: unknown[] } {
+  const out = omitEmptyCollections(collections) as T & { themeSlots: unknown[] }
+  if (out.themeSlots === undefined) out.themeSlots = []
+  return out
+}
+
 export function pickStartWorldId(pipeline: AssetPipelineProject, gameId: string): string | undefined {
   const worlds = (pipeline.worlds || [])
     .filter((w) => w.gameId === gameId)

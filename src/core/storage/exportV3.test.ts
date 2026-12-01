@@ -4,7 +4,11 @@ import type { AssetPipelineProject, Effect, Game, Trigger } from '@shared/types/
 import {
   buildSettings,
   buildV3Collections,
+  canonicalJson,
+  collectContentHashBlocks,
   computeContentHash,
+  finalizeV3Collections,
+  hashCanonicalJson,
   omitEmptyCollections,
   pickStartWorldId,
   validateExportV3
@@ -91,6 +95,96 @@ describe('export v3 helpers', () => {
     ])
     assert.equal(a, b)
     assert.match(a, /^sha256:[0-9a-f]{64}$/)
+  })
+
+  it('canonicalJson sorts keys recursively, keeps array order, and uses JS numbers', () => {
+    assert.equal(canonicalJson({ z: 1.5, a: 1.0, b: [2, { d: null, c: 0 }] }), '{"a":1,"b":[2,{"c":0,"d":null}],"z":1.5}')
+    assert.equal(canonicalJson({ b: 1, a: undefined }), '{"b":1}')
+  })
+
+  it('omits absent contentHash blocks and includes empty arrays', () => {
+    const none = collectContentHashBlocks({})
+    assert.deepEqual(none, [])
+    const empty = collectContentHashBlocks({ shards: [], themeSlots: [] })
+    assert.deepEqual(
+      empty.map((e) => e.rel).sort((a, b) => a.localeCompare(b)),
+      ['block:shards', 'block:themeSlots']
+    )
+    assert.equal(empty.find((e) => e.rel === 'block:shards')?.sha256, hashCanonicalJson([]))
+  })
+
+  it('builds deterministic encounterPhases, attackKinds, and entryScenes blocks', () => {
+    const blocks = collectContentHashBlocks({
+      settings: {
+        modules: [
+          { id: 'memory_pad', attackKinds: [{ key: 'damage' }, { key: 'patternSwap' }] },
+          { id: 'comm_board' }
+        ],
+        commBoard: { startingPadCount: 4, powers: [{ key: 'power_pattern_echo' }] },
+        playModes: [{ key: 'adventure' }]
+      },
+      encounters: [
+        { id: 'enc-b', phases: [{ key: 'hack' }] },
+        { id: 'enc-a', phases: [{ key: 'open' }, { key: 'hack' }] },
+        { id: 'enc-c' }
+      ],
+      worlds: [
+        { id: 'world-b', entrySceneId: 'scene-2' },
+        { id: 'world-a', entrySceneId: 'scene-1' }
+      ],
+      stages: [{ id: 'stage-a', entrySceneId: 'scene-1' }]
+    })
+    const byName = Object.fromEntries(blocks.map((e) => [e.rel, e.sha256]))
+    assert.equal(
+      byName['block:encounterPhases'],
+      hashCanonicalJson({ 'enc-a': [{ key: 'open' }, { key: 'hack' }], 'enc-b': [{ key: 'hack' }] })
+    )
+    assert.equal(
+      byName['block:attackKinds'],
+      hashCanonicalJson({ memory_pad: [{ key: 'damage' }, { key: 'patternSwap' }] })
+    )
+    assert.equal(
+      byName['block:entryScenes'],
+      hashCanonicalJson({
+        stages: { 'stage-a': 'scene-1' },
+        worlds: { 'world-a': 'scene-1', 'world-b': 'scene-2' }
+      })
+    )
+    assert.ok(byName['block:settings.commBoard'])
+    assert.ok(byName['block:powers'])
+    assert.ok(byName['block:playModes'])
+    assert.equal(byName['block:comm_board'], undefined)
+  })
+
+  it('merges block lines into the same localeCompare-sorted contentHash list', () => {
+    const files = [
+      { rel: 'library/audio/x.wav', sha256: 'aaa' },
+      { rel: 'clips/x.mp4', sha256: 'bbb' }
+    ]
+    const blocks = collectContentHashBlocks({ shards: [{ key: 'alpha' }], themeSlots: [] })
+    const merged = computeContentHash([...files, ...blocks])
+    const lines = [
+      `block:shards ${hashCanonicalJson([{ key: 'alpha' }])}`,
+      `block:themeSlots ${hashCanonicalJson([])}`,
+      'clips/x.mp4 bbb',
+      'library/audio/x.wav aaa'
+    ].sort((a, b) => a.localeCompare(b))
+    const expected = computeContentHash(
+      lines.map((line) => {
+        const i = line.indexOf(' ')
+        return { rel: line.slice(0, i), sha256: line.slice(i + 1) }
+      })
+    )
+    assert.equal(merged, expected)
+    const changed = computeContentHash([...files, ...collectContentHashBlocks({ shards: [{ key: 'beta' }], themeSlots: [] })])
+    assert.notEqual(changed, merged)
+  })
+
+  it('finalizeV3Collections always emits themeSlots, even when empty', () => {
+    const out = finalizeV3Collections({ worlds: [], flags: [{ id: 'f' }], themeSlots: [] })
+    assert.deepEqual(out.themeSlots, [])
+    assert.equal('worlds' in out, false)
+    assert.ok(Array.isArray(out.flags))
   })
 
   it('exports playerLife under settings with Forge field names', () => {

@@ -18,9 +18,10 @@ import {
 } from '@shared/types/exportManifest'
 import {
   buildV3Collections,
+  collectContentHashBlocks,
   collectLibraryFiles,
   computeContentHash,
-  omitEmptyCollections,
+  finalizeV3Collections,
   pickStartWorldId,
   resolveForgeVersion,
   sha256File,
@@ -454,7 +455,7 @@ export async function generateManifest(
   }))
 
   const v3 = validateExportV3(pipeline, game.id)
-  const collections = omitEmptyCollections(buildV3Collections(pipeline, game))
+  const collections = finalizeV3Collections(buildV3Collections(pipeline, game))
   const hashEntries: Array<{ rel: string; sha256: string }> = []
   for (const ch of charactersWithHash) {
     for (const pose of ch.poses) {
@@ -483,7 +484,7 @@ export async function generateManifest(
     schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
     schemaMinor: EXPORT_MANIFEST_SCHEMA_MINOR,
     forgeVersion: resolveForgeVersion(),
-    contentHash: computeContentHash(hashEntries),
+    contentHash: computeContentHash([...hashEntries, ...collectContentHashBlocks(collections)]),
     game: {
       ...base.game,
       ...(game.key ? { key: game.key } : {}),

@@ -11,7 +11,7 @@
 /** Current export default. Studio schemaVersion is a different number (still 2). */
 export const EXPORT_MANIFEST_SCHEMA_VERSION = 3
 /** Additive v3 minor. Newer minor is a warning for readers; unknown major is an error. */
-export const EXPORT_MANIFEST_SCHEMA_MINOR = 0
+export const EXPORT_MANIFEST_SCHEMA_MINOR = 1
 /** Prior manifest major, still emitted when `--manifest-version 2` is passed. */
 export const EXPORT_MANIFEST_SCHEMA_VERSION_V2 = 2
 
@@ -177,13 +177,15 @@ export interface ExportManifest {
   presets: ExportManifestPreset[]
   /** Storyboards (v2+) */
   storyboards?: ExportManifestStoryboard[]
-  /** v3: additive minor for optional fields. Omitted from v2 manifests. */
+  /** v3: additive minor. This Forge version stamps 1. Omitted from v2 manifests. */
   schemaMinor?: number
   /** v3: git sha of the Forge repo when available, otherwise package version. */
   forgeVersion?: string
   /**
-   * v3: sha256:hex over a canonical list of packaged files (relative path + file digest).
-   * Does not include manifest.json itself (avoids a circular hash).
+   * v3.1: `sha256:` + sha256 over `rel sha256` / `block:<name> <sha256>` lines,
+   * joined by `\n`, sorted by the first field with localeCompare.
+   * Packaged files only (manifest.json excluded) plus canonical JSON blocks.
+   * See EXPORT.md.
    */
   contentHash?: string
   /** v3: result of the pre-export validator. Unity should re-check and not trust this alone. */
