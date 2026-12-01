@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, it } from 'node:test'
-import type { AssetPipelineProject, Game, StoryboardShot, VisualAsset } from '@shared/types/assetPipeline'
+import type { AssetPipelineProject, AudioAsset, Game, StoryboardShot, VisualAsset } from '@shared/types/assetPipeline'
 import {
   collectContentHashFileEntriesFromDir,
   collectContentHashFileRels,
@@ -13,6 +13,8 @@ import {
   listExportVisualAssets,
   lintPackagedShotMedia,
   planExportFile,
+  secToMs,
+  shotAudioTrackForExport,
   validateExportV3
 } from './exportV3'
 
@@ -288,6 +290,115 @@ describe('contentHash listed files and export-only stills', () => {
         { rel: 'storyboards/sb-1-contact-sheet.png', sha256: 'deadbeef' }
       ])
       assert.notEqual(withSheet, computeContentHash(hashed))
+    } finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+})
+
+
+function audio(partial: Partial<AudioAsset> & Pick<AudioAsset, 'id' | 'name' | 'file'>): AudioAsset {
+  return {
+    gameId: 'game-a',
+    kind: 'sfx',
+    tags: [],
+    durationSec: 1,
+    schemaVersion: 1,
+    createdAt: now,
+    updatedAt: now,
+    ...partial
+  }
+}
+
+describe('shot audioTrack export', () => {
+  it('maps studio seconds and audioId to audioAssetId and millisecond fields', () => {
+    const asset = audio({
+      id: 'audio-hit',
+      name: 'Hit Crunch',
+      file: '/tmp/hit.wav',
+      durationSec: 0.698
+    })
+    const s = shot({
+      id: 'shot-hit',
+      name: 'Hit',
+      durationSec: 3.042,
+      audioTrack: [
+        {
+          id: 'block-hit',
+          audioId: 'audio-hit',
+          role: 'sfx',
+          t: 0.7404565784074324,
+          durationSec: 0.698,
+          sourceInSec: 0,
+          sourceOutSec: 0.698,
+          loop: false,
+          volume: 1,
+          fadeInSec: 0,
+          fadeOutSec: 0,
+          schemaVersion: 1
+        }
+      ]
+    })
+    const p = pipeline({ audioAssets: [asset], storyboardShots: [s] })
+    const track = shotAudioTrackForExport(s, p, 'game-a')
+    assert.equal(track.length, 1)
+    assert.equal(track[0].audioAssetId, 'audio-hit')
+    assert.equal(track[0].role, 'sfx')
+    assert.equal(track[0].startMs, secToMs(0.7404565784074324))
+    assert.equal(track[0].startMs, 740)
+    assert.equal(track[0].durationMs, 698)
+    assert.equal(track[0].loop, false)
+    assert.equal(track[0].volume, 1)
+    assert.equal(track[0].sourceInMs, 0)
+    assert.equal(track[0].sourceOutMs, 698)
+    assert.equal(track[0].audioFile, 'library/audio/audio-hit.wav')
+    assert.equal(shotAudioTrackForExport(shot({ id: 'empty', name: 'Empty' }), p, 'game-a').length, 0)
+  })
+
+  it('errors when a shot audioAssetId is not in exported audioAssets', () => {
+    const root = mkdtempSync(join(tmpdir(), 'forge-audio-miss-'))
+    try {
+      const p = pipeline({
+        storyboards: [
+          {
+            id: 'sb-1',
+            gameId: 'game-a',
+            name: 'Board',
+            shotIds: ['shot-hit'],
+            createdAt: now,
+            updatedAt: now
+          }
+        ],
+        storyboardShots: [
+          shot({
+            id: 'shot-hit',
+            name: 'Hit',
+            audioTrack: [
+              {
+                id: 'block-hit',
+                audioId: 'missing-audio',
+                role: 'sfx',
+                t: 0,
+                durationSec: 1,
+                sourceInSec: 0,
+                sourceOutSec: 1,
+                loop: false,
+                volume: 1,
+                fadeInSec: 0,
+                fadeOutSec: 0,
+                schemaVersion: 1
+              }
+            ]
+          })
+        ]
+      })
+      const result = validateExportV3(p, 'game-a', root)
+      assert.ok(
+        result.errors.some(
+          (m) => m.includes("audioAssetId 'missing-audio'") && m.includes('was not found in exported audioAssets')
+        ),
+        result.errors
+      )
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

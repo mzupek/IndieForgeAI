@@ -317,6 +317,7 @@ The manifest now includes an optional `storyboards` array containing complete sh
 - **Camera track**: Keyframes with target (layer ID or point), zoom, framing rect
 - **Effects track**: Effect markers with timing, preset references or inline definitions, optional clip moment bindings
 - **Clip track** (optional): timed clip blocks with start, duration, source in/out, role, and resolved `clipFile`. This is authoring/export **data** in IndieForge. Engine importers are not updated here; do not assume Unity/Godot playback parity.
+- **Audio track** (optional): see **Shot `audioTrack`** below. Mapped from the studio shot `audioTrack` so runtime cues can be built from `manifest.json` `storyboards[]`.
 
 **Example storyboard entry:**
 
@@ -428,6 +429,44 @@ Effects can:
 Storyboards may include:
 - **Contact sheet**: PNG showing all shots in grid layout (for engineer review)
 - **Shot thumbnails**: Individual PNG previews per shot
+
+### Shot `audioTrack`
+
+`storyboards[].shots[].audioTrack` is omitted when the shot has no audio blocks. Otherwise it is an array of blocks mapped from the studio `ShotAudioBlock` (`audioId`, times in seconds) to export fields:
+
+| Export field | Studio source | Notes |
+| --- | --- | --- |
+| `id` | `id` | Block identity. |
+| `audioAssetId` | `audioId` | Must be an exported `audioAssets[].id`. A missing or out-of-game id is an export error. |
+| `audioFile` | resolved `audioAssets[].file` | Package-relative path when the asset was packaged. |
+| `role` | `role` | Authored as-is. Studio roles are currently `music` or `sfx` (stings are authored as `sfx`). |
+| `startMs` | `t` | Shot start time, milliseconds (`Math.round(t * 1000)`). |
+| `durationMs` | `durationSec` | Audible duration on the shot, milliseconds. |
+| `volume` | `volume` | Linear gain 0–1. |
+| `loop` | `loop` | |
+| `sourceInMs` / `sourceOutMs` | `sourceInSec` / `sourceOutSec` | Source trim, milliseconds (in inclusive, out exclusive). |
+| `fadeInMs` / `fadeOutMs` | `fadeInSec` / `fadeOutSec` | |
+
+Example block:
+
+```json
+{
+  "id": "0dab63bc-30a1-4ce3-8fe3-1125a84f81c4",
+  "audioAssetId": "016ecc69-8339-4b8d-a7c6-a2e602b32166",
+  "audioFile": "library/audio/016ecc69-8339-4b8d-a7c6-a2e602b32166.wav",
+  "role": "sfx",
+  "startMs": 740,
+  "durationMs": 698,
+  "volume": 1,
+  "loop": false,
+  "sourceInMs": 0,
+  "sourceOutMs": 698,
+  "fadeInMs": 0,
+  "fadeOutMs": 0
+}
+```
+
+`contentHash` does **not** include a `storyboards` or `shotAudio` JSON block. The hashed JSON blocks remain the ten documented collections (`shards`, `shardSets`, `settings.commBoard`, `powers`, `noiseProfiles`, `themeSlots`, `playModes`, `encounterPhases`, `attackKinds`, `entryScenes`). Storyboard cue placement is not part of that digest; the audio files themselves are already hashed via `audioAssets[].file`. Adding a new block would be inconsistent with that list, so none was added.
 
 ### Engine Integration (v2)
 
@@ -657,7 +696,7 @@ Export runs validation first and writes `validation: { ok, at, errors, warnings,
   library/backgrounds/…
 ```
 
-Every file a storyboard shot references (background stills, clips, layer images/poses, audio) is packaged, and `backgroundFile` / `imagePath` / `clipFile` / `poseFile` point at those package-relative paths — not studio `assets/` or `backgrounds/` paths. Loose shot stills also appear in `visualAssets` so they are part of `contentHash`. Export may also write derived `storyboards/<id>-contact-sheet.png` and `storyboards/<id>/shot-N.png` previews; those files are not listed on a hashed manifest array and are not part of `contentHash`. `library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`. Forge does not write a `storyboard.json` sidecar; runtime shot lists live in `manifest.json` `storyboards[]`.
+Every file a storyboard shot references (background stills, clips, layer images/poses, audio) is packaged, and `backgroundFile` / `imagePath` / `clipFile` / `poseFile` / `audioFile` point at those package-relative paths — not studio `assets/` or `backgrounds/` paths. Shot audio also appears on `storyboards[].shots[].audioTrack` (see **Shot `audioTrack`**). Loose shot stills also appear in `visualAssets` so they are part of `contentHash`. Export may also write derived `storyboards/<id>-contact-sheet.png` and `storyboards/<id>/shot-N.png` previews; those files are not listed on a hashed manifest array and are not part of `contentHash`. `library/` is used so a Unity project's existing `assets/` and `audio/` folders are not overwritten. `--target` is the export directory itself (no extra `Assets/IndieForge/…` suffix). Without `--target`, Unity games still resolve to `<exportTarget>/Assets/IndieForge/<gameId>` as in v2. Dry-run and `--target` do not write `studio.json`. Forge does not write a `storyboard.json` sidecar; runtime shot lists live in `manifest.json` `storyboards[]`.
 
 ### v2 compatibility
 

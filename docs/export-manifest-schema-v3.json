@@ -153,7 +153,8 @@
       "type": "array"
     },
     "storyboards": {
-      "type": "array"
+      "type": "array",
+      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. Storyboards are not a contentHash JSON block; see EXPORT.md."
     },
     "difficultyProfiles": {
       "type": "array"

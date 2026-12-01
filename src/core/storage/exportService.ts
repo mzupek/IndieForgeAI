@@ -29,6 +29,7 @@ import {
   pickStartWorldId,
   resolveForgeVersion,
   sha256File,
+  shotAudioTrackForExport,
   stampValidation,
   validateExportV3
 } from './exportV3'
@@ -361,6 +362,7 @@ export async function generateManifest(
           return resolved
         })
 
+        const audioTrack = shotAudioTrackForExport(shot, pipeline, game.id)
         const clipTrack = (shot.clipTrack || []).map((block) => {
           const blockClip = pipeline.clips.find((c) => c.id === block.clipId)
           return {
@@ -407,6 +409,7 @@ export async function generateManifest(
           cameraTrack: shot.cameraTrack,
           effectsTrack: shot.effectsTrack,
           clipTrack: clipTrack.length > 0 ? clipTrack : undefined,
+          audioTrack: audioTrack.length > 0 ? audioTrack : undefined,
           notes: shot.notes,
           thumbnail: shot.thumbnail
         }

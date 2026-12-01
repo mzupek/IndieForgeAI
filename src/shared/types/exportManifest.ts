@@ -111,6 +111,36 @@ export interface ExportManifestEffectMarker {
   inlineParams?: Record<string, unknown>
 }
 
+/** Studio roles are currently `music` | `sfx`. Emitted as authored. */
+export type ExportManifestAudioBlockRole = 'music' | 'sfx' | 'sting' | 'voice'
+
+/**
+ * One shot audio block in `storyboards[].shots[].audioTrack`.
+ * Mapped from the studio `ShotAudioBlock` (`audioId`, `t` / `durationSec` in seconds)
+ * to export fields (`audioAssetId`, millisecond timings) for the runtime importer.
+ */
+export interface ExportManifestAudioBlock {
+  id: string
+  /** `audioAssets[].id` */
+  audioAssetId: string
+  /** Package-relative file when the asset was packaged. */
+  audioFile?: string
+  role: ExportManifestAudioBlockRole
+  /** Shot time when the block starts, milliseconds. */
+  startMs: number
+  /** Audible duration on the shot, milliseconds. */
+  durationMs?: number
+  /** Linear gain 0–1. */
+  volume?: number
+  loop?: boolean
+  /** Inclusive source trim start, milliseconds. */
+  sourceInMs?: number
+  /** Exclusive source trim end, milliseconds. */
+  sourceOutMs?: number
+  fadeInMs?: number
+  fadeOutMs?: number
+}
+
 export interface ExportManifestClipBlock {
   id: string
   clipId: string
@@ -139,6 +169,8 @@ export interface ExportManifestShot {
   cameraTrack: ExportManifestCameraKeyframe[]
   effectsTrack: ExportManifestEffectMarker[]
   clipTrack?: ExportManifestClipBlock[]
+  /** Studio shot audio, mapped to audioAssetId + millisecond timings. Omitted when empty. */
+  audioTrack?: ExportManifestAudioBlock[]
   notes?: string
   thumbnail?: string
 }

@@ -19,6 +19,7 @@ import type {
 } from '@shared/types/assetPipeline'
 import type {
   ExportManifestAudioAsset,
+  ExportManifestAudioBlock,
   ExportManifestFont,
   ExportManifestGameSettings,
   ExportManifestPlayerLife,
@@ -1173,6 +1174,42 @@ function missingOrUnpackaged(
  * Export errors for shot-referenced files that are missing on disk or not in
  * the packaged file set. Does not write studio.json.
  */
+/** Convert a studio time in seconds to a whole millisecond value. */
+export function secToMs(sec: number): number {
+  return Math.round(Number(sec) * 1000)
+}
+
+/**
+ * Map a shot's studio audioTrack to the export shape: audioAssetId plus
+ * millisecond timings. Blocks keep their authored role (`music` | `sfx`).
+ */
+export function shotAudioTrackForExport(
+  shot: StoryboardShot,
+  pipeline: AssetPipelineProject,
+  gameId: string
+): ExportManifestAudioBlock[] {
+  const blocks: ExportManifestAudioBlock[] = []
+  for (const block of shot.audioTrack || []) {
+    const asset = (pipeline.audioAssets || []).find((a) => a.id === block.audioId && a.gameId === gameId)
+    const row: ExportManifestAudioBlock = {
+      id: block.id,
+      audioAssetId: block.audioId,
+      role: block.role,
+      startMs: secToMs(block.t),
+      durationMs: secToMs(block.durationSec),
+      volume: block.volume,
+      loop: block.loop,
+      sourceInMs: secToMs(block.sourceInSec),
+      sourceOutMs: secToMs(block.sourceOutSec),
+      fadeInMs: secToMs(block.fadeInSec),
+      fadeOutMs: secToMs(block.fadeOutSec)
+    }
+    if (asset?.file) row.audioFile = libraryRel('audio', asset.id, asset.file)
+    blocks.push(row)
+  }
+  return blocks
+}
+
 export function lintPackagedShotMedia(
   pipeline: AssetPipelineProject,
   gameId: string,
@@ -1267,8 +1304,9 @@ export function lintPackagedShotMedia(
     for (const block of shot.audioTrack || []) {
       const audio = (pipeline.audioAssets || []).find((a) => a.id === block.audioId && a.gameId === gameId)
       const label = `${pathLabel}.audioTrack.${block.id}`
-      if (!audio) fail(`${label}: audio '${block.audioId}' was not found`)
-      else {
+      if (!audio) {
+        fail(`${label}: audioAssetId '${block.audioId}' was not found in exported audioAssets`)
+      } else {
         const err = missingOrUnpackaged(label, audio.file, pipeline, gameId, dataDir, packaged, used)
         if (err) fail(err)
       }
