@@ -20,6 +20,7 @@ import { summarizeCondition } from '../story/conditions'
 import { collectFlagUsageWarnings } from '../story/flags'
 import { triggersOf, validateTrigger } from '../story/triggers'
 import { lintPlayerLife } from '../gameSettings/playerLife'
+import { lintShardsAndSets } from '../story/shards'
 import { npcsInRegion, validateNpc } from '../story/npcs'
 import { storyCirclesOf, validateStoryCircle } from '../story/circles'
 
@@ -160,6 +161,7 @@ export function buildWorldFlow(pipeline: AssetPipelineProject, world: World): Wo
   const stagesWithNodes = new Set(orderedNodes.map((n) => n.stageId))
   attach(tree, collectFlagUsageWarnings(pipeline, world.gameId))
   attach(tree, lintPlayerLife(pipeline, world.gameId))
+  attach(tree, lintShardsAndSets(pipeline, world.gameId))
   for (const trigger of triggersOf(pipeline, world.gameId)) {
     attach(tree, validateTrigger(pipeline, trigger, `triggers.${trigger.key || trigger.id}`))
   }

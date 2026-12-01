@@ -44,6 +44,8 @@ export interface StoryTemplate {
     flags?: Record<string, unknown>[]
     storyCircles?: Record<string, unknown>[]
     revealTokens?: Record<string, unknown>[]
+    shards?: Record<string, unknown>[]
+    shardSets?: Record<string, unknown>[]
     characters?: Record<string, unknown>[]
     npcs?: Record<string, unknown>[]
     dialogues?: Record<string, unknown>[]
@@ -96,6 +98,8 @@ export function applyStoryTemplateToGame(
   if (skeleton.flags) bundle.flags = skeleton.flags
   if (skeleton.storyCircles) bundle.storyCircles = skeleton.storyCircles
   if (skeleton.revealTokens) bundle.revealTokens = skeleton.revealTokens
+  if (skeleton.shards) bundle.shards = skeleton.shards
+  if (skeleton.shardSets) bundle.shardSets = skeleton.shardSets
   if (skeleton.characters) bundle.characters = skeleton.characters
   if (skeleton.npcs) bundle.npcs = skeleton.npcs
   if (skeleton.dialogues) bundle.dialogues = skeleton.dialogues

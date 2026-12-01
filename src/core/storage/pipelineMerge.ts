@@ -41,7 +41,9 @@ export const PIPELINE_COLLECTION_KEYS = [
   'npcs',
   'dialogues',
   'storyCircles',
-  'revealTokens'
+  'revealTokens',
+  'shards',
+  'shardSets'
 ] as const
 
 export type PipelineCollectionKey = (typeof PIPELINE_COLLECTION_KEYS)[number]

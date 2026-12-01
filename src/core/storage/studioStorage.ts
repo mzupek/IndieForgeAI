@@ -86,6 +86,8 @@ function createEmptyStudioData(): StudioData {
       dialogues: [],
       storyCircles: [],
       revealTokens: [],
+      shards: [],
+      shardSets: [],
       createdAt: now,
       updatedAt: now
     },

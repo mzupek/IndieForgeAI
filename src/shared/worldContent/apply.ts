@@ -25,6 +25,8 @@ import type {
   RegionExit,
   RegionHotspot,
   RevealToken,
+  GameShard,
+  ShardSet,
   Stage,
   StoryCircle,
   StoryCircleStep,
@@ -103,6 +105,16 @@ import {
   revealTokensOf,
   validateRevealToken
 } from '../story/revealTokens'
+import {
+  bindGameShard,
+  bindShardSet,
+  ensureShardFlags,
+  shardsOf,
+  shardSetsOf,
+  validateGameShard,
+  validateShardSet,
+  lintShardSetMembership
+} from '../story/shards'
 import { bindStoryProfile, parseStoryProfile, validateStoryProfile } from '../story/profiles'
 import { ensureHeartContainersFlag, HEART_CONTAINERS_FLAG_KEY, lintPlayerLife, normalizePlayerLife, parsePlayerLife } from '../gameSettings/playerLife'
 import { ensureGameSettings, normalizeModule } from '../gameSettings/encounterSettings'
@@ -125,6 +137,8 @@ export interface ContentBundle {
   characters?: Record<string, unknown>[]
   storyCircles?: Record<string, unknown>[]
   revealTokens?: Record<string, unknown>[]
+  shards?: Record<string, unknown>[]
+  shardSets?: Record<string, unknown>[]
 }
 
 export type ApplyAction = 'create' | 'update' | 'unchanged'
@@ -145,6 +159,8 @@ export interface ApplyRecordResult {
     | 'character'
     | 'storyCircle'
     | 'revealToken'
+    | 'shard'
+    | 'shardSet'
     | 'gameSettings'
     | 'gameDefinition'
   action: ApplyAction
@@ -192,6 +208,8 @@ function seedAliasMap(pipeline: AssetPipelineProject, gameId: string): Record<st
   for (const d of dialoguesOf(pipeline, gameId)) add('dialogue', d.key, d.id)
   for (const c of storyCirclesOf(pipeline, gameId)) add('storyCircle', c.key, c.id)
   for (const t of revealTokensOf(pipeline, gameId)) add('revealToken', t.key, t.id)
+  for (const s of shardsOf(pipeline, gameId)) add('shard', s.key, s.id)
+  for (const s of shardSetsOf(pipeline, gameId)) add('shardSet', s.key, s.id)
   for (const c of (pipeline.characters || []).filter((x) => x.gameId === gameId)) {
     add('character', c.key, c.id)
   }
@@ -220,7 +238,7 @@ function lookupAlias(
 
 function resolveIncomingNamed(
   raw: unknown,
-  kind: 'enemy' | 'attackTable' | 'difficultyProfile' | 'flag' | 'trigger' | 'npc' | 'dialogue' | 'revealToken' | 'storyCircle' | 'character',
+  kind: 'enemy' | 'attackTable' | 'difficultyProfile' | 'flag' | 'trigger' | 'npc' | 'dialogue' | 'revealToken' | 'storyCircle' | 'character' | 'shard' | 'shardSet',
   aliasMap: Record<string, string>,
   path: string,
   issues: ContentIssue[],
@@ -501,7 +519,7 @@ function resolveIdList(
 }
 
 function resolveStoryId(
-  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken',
+  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard' | 'shardSet',
   raw: string,
   pipeline: AssetPipelineProject,
   gameId: string,
@@ -524,6 +542,18 @@ function resolveStoryId(
     return resolveIncomingNamed(raw, 'revealToken', aliasMap, path, issues, (value) => {
       const found = findRecord(pipeline.revealTokens || [], value, gameId)
       return found ? { id: found.id } : { error: `Reveal token '${value}' was not found` }
+    })
+  }
+  if (kind === 'shard') {
+    return resolveIncomingNamed(raw, 'shard', aliasMap, path, issues, (value) => {
+      const found = findRecord(pipeline.shards || [], value, gameId)
+      return found ? { id: found.id } : { error: `Shard '${value}' was not found` }
+    })
+  }
+  if (kind === 'shardSet') {
+    return resolveIncomingNamed(raw, 'shardSet', aliasMap, path, issues, (value) => {
+      const found = findRecord(pipeline.shardSets || [], value, gameId)
+      return found ? { id: found.id } : { error: `Shard set '${value}' was not found` }
     })
   }
   const mapped =
@@ -717,6 +747,8 @@ export function applyContentBundle(
   if (!pipeline.characters) pipeline.characters = []
   if (!pipeline.storyCircles) pipeline.storyCircles = []
   if (!pipeline.revealTokens) pipeline.revealTokens = []
+  if (!pipeline.shards) pipeline.shards = []
+  if (!pipeline.shardSets) pipeline.shardSets = []
 
   const settingsApply = applyIncomingSettingsAndDefinition(pipeline, gameId, bundle, issues, now)
 
@@ -771,6 +803,15 @@ export function applyContentBundle(
     'revealToken',
     bundle.revealTokens || [],
     pipeline.revealTokens,
+    gameId,
+    aliasMap,
+    issues
+  )
+  const shardPlan = planIncoming('shard', bundle.shards || [], pipeline.shards, gameId, aliasMap, issues)
+  const shardSetPlan = planIncoming(
+    'shardSet',
+    bundle.shardSets || [],
+    pipeline.shardSets,
     gameId,
     aliasMap,
     issues
@@ -1023,6 +1064,146 @@ export function applyContentBundle(
     const idx = pipeline.revealTokens.findIndex((x) => x.id === t.id)
     if (idx >= 0) pipeline.revealTokens[idx] = t
     else pipeline.revealTokens.push(t)
+  }
+
+  const nextShards: GameShard[] = []
+  for (const p of shardPlan) {
+    const path = `shards[${p.index}]`
+    const existing = pipeline.shards.find((s) => s.id === p.id)
+    const padRaw = p.input.padIndex
+    const padIndex =
+      padRaw !== undefined && padRaw !== null && padRaw !== ''
+        ? Number(padRaw)
+        : existing?.padIndex ?? 0
+    const known: GameShard = {
+      id: p.id,
+      gameId,
+      name: str(p.input.name) || existing?.name || '',
+      color: str(p.input.color) || existing?.color || '',
+      padIndex: Number.isFinite(padIndex) ? padIndex : 0,
+      collectedFlagId: existing?.collectedFlagId || '',
+      lockedFlagId: existing?.lockedFlagId || '',
+      schemaVersion: RECORD_SCHEMA_VERSION,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    }
+    const key = p.key ?? existing?.key
+    if (key) known.key = key
+    const symbolAssetId = optionalStr(p.input.symbolAssetId) ?? existing?.symbolAssetId
+    if (symbolAssetId) {
+      const aliased = lookupAlias(aliasMap, symbolAssetId, 'asset')
+      known.symbolAssetId = aliased || symbolAssetId
+    }
+    const toneAudioId = optionalStr(p.input.toneAudioId) ?? existing?.toneAudioId
+    if (toneAudioId) {
+      const aliased = lookupAlias(aliasMap, toneAudioId, 'asset')
+      known.toneAudioId = aliased || toneAudioId
+    }
+    const flags = ensureShardFlags(pipeline, gameId, known)
+    known.collectedFlagId = flags.collected.id
+    known.lockedFlagId = flags.locked.id
+    if (flags.collected.key) {
+      aliasMap[`@flag:${flags.collected.key}`] = flags.collected.id
+      if (!aliasMap[`@${flags.collected.key}`]) aliasMap[`@${flags.collected.key}`] = flags.collected.id
+    }
+    if (flags.locked.key) {
+      aliasMap[`@flag:${flags.locked.key}`] = flags.locked.id
+      if (!aliasMap[`@${flags.locked.key}`]) aliasMap[`@${flags.locked.key}`] = flags.locked.id
+    }
+    if (flags.shardsLocked.key) {
+      aliasMap[`@flag:${flags.shardsLocked.key}`] = flags.shardsLocked.id
+      if (!aliasMap[`@${flags.shardsLocked.key}`]) aliasMap[`@${flags.shardsLocked.key}`] = flags.shardsLocked.id
+    }
+    const rec = overlayRecord(existing, bindGameShard(pipeline, gameId, known))
+    if (p.input.symbolAssetId === null || p.input.symbolAssetId === '') delete rec.symbolAssetId
+    if (p.input.toneAudioId === null || p.input.toneAudioId === '') delete rec.toneAudioId
+    nextShards.push(rec)
+    if (rec.key) {
+      aliasMap[`@shard:${rec.key}`] = rec.id
+      if (!aliasMap[`@${rec.key}`]) aliasMap[`@${rec.key}`] = rec.id
+    }
+  }
+  for (const s of nextShards) {
+    const idx = pipeline.shards.findIndex((x) => x.id === s.id)
+    if (idx >= 0) pipeline.shards[idx] = s
+    else pipeline.shards.push(s)
+  }
+
+  const nextShardSets: ShardSet[] = []
+  for (const p of shardSetPlan) {
+    const path = `shardSets[${p.index}]`
+    const existing = pipeline.shardSets.find((s) => s.id === p.id)
+    const lengthRaw = p.input.sequenceLength
+    const sequenceLength =
+      lengthRaw !== undefined && lengthRaw !== null && lengthRaw !== ''
+        ? Number(lengthRaw)
+        : existing?.sequenceLength ?? 0
+    const shardIdsRaw = p.input.shardIds !== undefined ? p.input.shardIds : existing?.shardIds
+    const shardIds: string[] = []
+    if (Array.isArray(shardIdsRaw)) {
+      for (let i = 0; i < shardIdsRaw.length; i++) {
+        const resolved = resolveStoryId(
+          'shard',
+          String(shardIdsRaw[i] ?? ''),
+          pipeline,
+          gameId,
+          aliasMap,
+          `${path}.shardIds[${i}]`,
+          issues
+        )
+        shardIds.push(resolved || String(shardIdsRaw[i] ?? ''))
+      }
+    }
+    const effectIssues: ContentIssue[] = []
+    const parsedOnLockIn =
+      p.input.onLockIn !== undefined
+        ? parseEffects(p.input.onLockIn, `${path}.onLockIn`, effectIssues)
+        : existing?.onLockIn
+    issues.push(...effectIssues)
+    const known: ShardSet = {
+      id: p.id,
+      gameId,
+      shardIds,
+      sequenceLength: Number.isFinite(sequenceLength) ? sequenceLength : 0,
+      major: p.input.major !== undefined ? Boolean(p.input.major) : existing?.major ?? false,
+      schemaVersion: RECORD_SCHEMA_VERSION,
+      createdAt: existing?.createdAt || now,
+      updatedAt: now
+    }
+    const key = p.key ?? existing?.key
+    if (key) known.key = key
+    const name = optionalStr(p.input.name) ?? existing?.name
+    if (name) known.name = name
+    if (p.input.sequence !== undefined) {
+      if (Array.isArray(p.input.sequence)) known.sequence = p.input.sequence.map((n) => Number(n))
+    } else if (existing?.sequence) {
+      known.sequence = existing.sequence
+    }
+    const lockInSceneId = optionalStr(p.input.lockInSceneId) ?? existing?.lockInSceneId
+    if (lockInSceneId) {
+      const aliased = lookupAlias(aliasMap, lockInSceneId, 'scene')
+      known.lockInSceneId = aliased || lockInSceneId
+    }
+    if (parsedOnLockIn) {
+      known.onLockIn = mapEffects(parsedOnLockIn, (k, id) =>
+        resolveStoryId(k, id, pipeline, gameId, aliasMap, `${path}.onLockIn`, issues)
+      )
+    }
+    const rec = overlayRecord(existing, bindShardSet(pipeline, gameId, known))
+    if (p.input.name === null || p.input.name === '') delete rec.name
+    if (p.input.sequence === null) delete rec.sequence
+    if (p.input.lockInSceneId === null || p.input.lockInSceneId === '') delete rec.lockInSceneId
+    if (p.input.onLockIn === null) delete rec.onLockIn
+    nextShardSets.push(rec)
+    if (rec.key) {
+      aliasMap[`@shardSet:${rec.key}`] = rec.id
+      if (!aliasMap[`@${rec.key}`]) aliasMap[`@${rec.key}`] = rec.id
+    }
+  }
+  for (const s of nextShardSets) {
+    const idx = pipeline.shardSets.findIndex((x) => x.id === s.id)
+    if (idx >= 0) pipeline.shardSets[idx] = s
+    else pipeline.shardSets.push(s)
   }
 
   const nextStages: Stage[] = []
@@ -1841,7 +2022,9 @@ export function applyContentBundle(
             ? 'encounter'
             : kind === 'onDialogueEnd'
               ? 'dialogue'
-              : undefined
+              : kind === 'onShardLockIn'
+                ? 'shardSet'
+                : undefined
     if (sourceKind && known.sourceRef) {
       const resolved = resolveStoryId(
         sourceKind,
@@ -1919,6 +2102,15 @@ export function applyContentBundle(
     const rec = pipeline.revealTokens.find((t) => t.id === p.id)!
     issues.push(...validateRevealToken(pipeline, rec, `revealTokens[${p.index}]`))
   }
+  for (const p of shardPlan) {
+    const rec = pipeline.shards.find((s) => s.id === p.id)!
+    issues.push(...validateGameShard(pipeline, rec, `shards[${p.index}]`))
+  }
+  for (const p of shardSetPlan) {
+    const rec = pipeline.shardSets.find((s) => s.id === p.id)!
+    issues.push(...validateShardSet(pipeline, rec, `shardSets[${p.index}]`))
+  }
+  issues.push(...lintShardSetMembership(pipeline, gameId))
   for (const p of storyCirclePlan) {
     const rec = pipeline.storyCircles.find((c) => c.id === p.id)!
     issues.push(...validateStoryCircle(pipeline, rec, `storyCircles[${p.index}]`))
@@ -2000,6 +2192,12 @@ export function applyContentBundle(
     revealTokenPlan,
     pipeline.revealTokens.map((t) => ({ ...t, name: t.title }))
   )
+  pack('shard', shardPlan, pipeline.shards)
+  pack(
+    'shardSet',
+    shardSetPlan,
+    pipeline.shardSets.map((s) => ({ ...s, name: s.name || s.key || s.id }))
+  )
   // settings / definition (and any auto flag they created) are not in the plans above
   for (const rec of settingsApply.creates) pushResult(result, rec)
   for (const rec of settingsApply.updates) pushResult(result, rec)
@@ -2036,7 +2234,9 @@ export function classifyApplyActions(
       dialogue: pipeline.dialogues || [],
       character: pipeline.characters || [],
       storyCircle: pipeline.storyCircles || [],
-      revealToken: pipeline.revealTokens || []
+      revealToken: pipeline.revealTokens || [],
+      shard: pipeline.shards || [],
+      shardSet: pipeline.shardSets || []
     }
     return lookup[type] || []
   }

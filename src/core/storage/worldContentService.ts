@@ -1093,7 +1093,9 @@ function parseBundle(raw: unknown): ContentBundle {
     'dialogues',
     'characters',
     'storyCircles',
-    'revealTokens'
+    'revealTokens',
+    'shards',
+    'shardSets'
   ] as const) {
     if (obj[name] === undefined) continue
     if (!Array.isArray(obj[name])) {

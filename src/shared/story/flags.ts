@@ -106,6 +106,18 @@ export function collectFlagUsageWarnings(
     collectConditionFlagIds(token.unlockedBy, reads)
     if (token.flagId) writes.add(token.flagId)
   }
+  for (const shard of pipeline.shards || []) {
+    if (shard.gameId !== gameId) continue
+    if (shard.collectedFlagId) writes.add(shard.collectedFlagId)
+    if (shard.lockedFlagId) writes.add(shard.lockedFlagId)
+  }
+  for (const flag of flagsOf(pipeline, gameId)) {
+    if (flag.key === 'shards_locked') writes.add(flag.id)
+  }
+  for (const set of pipeline.shardSets || []) {
+    if (set.gameId !== gameId) continue
+    collectEffectFlagWrites(set.onLockIn, writes, pipeline)
+  }
   for (const circle of pipeline.storyCircles || []) {
     if (circle.gameId !== gameId) continue
     for (const step of circle.steps || []) {

@@ -34,7 +34,8 @@ export const TRIGGER_KINDS = [
   'onStageEnter',
   'onEncounterWin',
   'onEncounterLose',
-  'onDialogueEnd'
+  'onDialogueEnd',
+  'onShardLockIn'
 ] as const
 
 const CONDITION_KEYS = ['all', 'any', 'not', 'flag', 'stageCleared', 'encounterWon'] as const
@@ -49,6 +50,7 @@ const EFFECT_KEYS = [
   'moveToRegion',
   'returnToWorldMap',
   'grantRevealToken',
+  'grantShard',
   'refillLife',
   'addHeartContainer'
 ] as const
@@ -293,6 +295,15 @@ export function parseEffect(raw: unknown, path: string, issues: ContentIssue[]):
     }
     return { grantRevealToken: { tokenId } }
   }
+  if (kind === 'grantShard') {
+    const inner = asRecord(obj.grantShard)
+    const shardId = String(inner?.shardId ?? '').trim()
+    if (!shardId) {
+      issues.push(errorIssue(`${path}.grantShard`, 'grantShard must be { shardId }'))
+      return undefined
+    }
+    return { grantShard: { shardId } }
+  }
   if (kind === 'refillLife') {
     if (obj.refillLife !== true && obj.refillLife !== 'true') {
       issues.push(errorIssue(`${path}.refillLife`, 'refillLife must be true'))
@@ -499,6 +510,23 @@ function validateEffect(
     if (!found) {
       issues.push(errorIssue(`${path}.grantRevealToken.tokenId`, `Reveal token '${raw}' was not found`))
     }
+    const shardHit = findRecord(pipeline.shards || [], raw, gameId)
+    if (shardHit) {
+      issues.push(
+        errorIssue(
+          `${path}.grantRevealToken.tokenId`,
+          `grantRevealToken cannot target shard '${shardHit.key || shardHit.name}'`
+        )
+      )
+    }
+    return issues
+  }
+  if ('grantShard' in effect) {
+    const raw = effect.grantShard.shardId
+    const found = findRecord(pipeline.shards || [], raw, gameId)
+    if (!found) {
+      issues.push(errorIssue(`${path}.grantShard.shardId`, `Shard '${raw}' was not found`))
+    }
     return issues
   }
   if ('refillLife' in effect) {
@@ -588,6 +616,10 @@ export function summarizeEffect(pipeline: AssetPipelineProject, gameId: string, 
     const token = (pipeline.revealTokens || []).find((t) => t.id === effect.grantRevealToken.tokenId)
     const label = pipeline.games.find((g) => g.id === gameId)?.settings?.revealTokenLabel || 'Reveal token'
     return `grant ${label.toLowerCase()} ${token?.title || effect.grantRevealToken.tokenId}`
+  }
+  if ('grantShard' in effect) {
+    const shard = (pipeline.shards || []).find((s) => s.id === effect.grantShard.shardId)
+    return `grant shard ${shard?.name || effect.grantShard.shardId}`
   }
   if ('refillLife' in effect) return 'refill life'
   if ('addHeartContainer' in effect) {
@@ -697,6 +729,10 @@ export function collectEffectFlagWrites(
         (t) => t.id === raw || t.key === raw.replace(/^@/, '') || t.title === raw
       )
       if (token?.flagId) into.add(token.flagId)
+    } else if ('grantShard' in effect && pipeline) {
+      const raw = effect.grantShard.shardId
+      const found = (pipeline.shards || []).find((s) => s.id === raw || s.key === raw.replace(/^@/, ''))
+      if (found?.collectedFlagId) into.add(found.collectedFlagId)
     } else if ('addHeartContainer' in effect && pipeline) {
       for (const flag of pipeline.flags || []) {
         if (flag.key === 'life_heart_containers') into.add(flag.id)
@@ -789,7 +825,7 @@ export function mapCondition(
 export function mapEffects(
   effects: Effect[] | undefined,
   mapId: (
-    kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken',
+    kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard',
     id: string
   ) => string | undefined
 ): Effect[] {
@@ -832,6 +868,12 @@ export function mapEffects(
           tokenId: mapId('revealToken', effect.grantRevealToken.tokenId) || effect.grantRevealToken.tokenId
         }
       })
+    } else if ('grantShard' in effect) {
+      out.push({
+        grantShard: {
+          shardId: mapId('shard', effect.grantShard.shardId) || effect.grantShard.shardId
+        }
+      })
     } else {
       out.push(effect)
     }
@@ -842,7 +884,7 @@ export function mapEffects(
 function resolveBoundId(
   pipeline: AssetPipelineProject,
   gameId: string,
-  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken',
+  kind: 'flag' | 'stage' | 'encounter' | 'region' | 'scene' | 'dialogue' | 'revealToken' | 'shard',
   id: string
 ): string | undefined {
   if (kind === 'flag') return resolveFlagRef(pipeline, gameId, id).id
@@ -851,6 +893,7 @@ function resolveBoundId(
   if (kind === 'region') return findRecord(pipeline.regions || [], id, gameId)?.id
   if (kind === 'scene') return findRecord(pipeline.scenes || [], id, gameId)?.id
   if (kind === 'revealToken') return findRecord(pipeline.revealTokens || [], id, gameId)?.id
+  if (kind === 'shard') return findRecord(pipeline.shards || [], id, gameId)?.id
   return id
 }
 

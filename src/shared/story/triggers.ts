@@ -117,6 +117,11 @@ function validateSource(pipeline: AssetPipelineProject, trigger: Trigger, path: 
     if (!enc) return [warningIssue(path, `Trigger source encounter '${source}' is missing`)]
     return []
   }
+  if (trigger.kind === 'onShardLockIn') {
+    const set = findRecord(pipeline.shardSets || [], source, gameId)
+    if (!set) return [errorIssue(path, `Trigger source shard set '${source}' was not found`)]
+    return []
+  }
   const dialogues =
     ((pipeline as AssetPipelineProject & { dialogues?: { id: string; gameId: string; key?: string }[] }).dialogues ||
       [])
@@ -160,4 +165,14 @@ export function parseTriggerEffects(raw: unknown, path: string): { effects: impo
   const issues: ContentIssue[] = []
   const effects = parseEffects(raw, path, issues)
   return { effects, issues }
+}
+
+
+/** Resolve onShardLockIn sourceRef (shard set id or @key) to a stored set id. */
+export function bindTriggerSource(pipeline: AssetPipelineProject, trigger: Trigger): string {
+  const raw = String(trigger.sourceRef || '').trim()
+  if (trigger.kind === 'onShardLockIn') {
+    return findRecord(pipeline.shardSets || [], raw, trigger.gameId)?.id || raw
+  }
+  return raw
 }

@@ -205,6 +205,8 @@ export interface ExportManifest {
   flags?: import('./assetPipeline').GameFlag[]
   triggers?: import('./assetPipeline').Trigger[]
   revealTokens?: import('./assetPipeline').RevealToken[]
+  shards?: import('./assetPipeline').GameShard[]
+  shardSets?: import('./assetPipeline').ShardSet[]
   /**
    * Export-only rule stamp (not a studio field). Each token type is a saved
    * count. Spenders are not modeled yet and will be added later (for example a

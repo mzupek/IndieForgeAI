@@ -940,10 +940,44 @@ export type Effect =
   | { moveToRegion: { regionId: string; anchorId?: string } }
   | { returnToWorldMap: true }
   | { grantRevealToken: { tokenId: string } }
+  /** Mark a shard collected. Locking a set sets locked flags separately. */
+  | { grantShard: { shardId: string } }
   /** Restore life to the current max. Not allowed on lose. */
   | { refillLife: true }
   /** Raise max life by count * pointsPerHeart, stored on life_heart_containers. */
   | { addHeartContainer: { count: number } }
+
+export interface GameShard {
+  id: string
+  gameId: string
+  key?: string
+  name: string
+  color: string
+  symbolAssetId?: string
+  padIndex: number
+  toneAudioId?: string
+  collectedFlagId: string
+  lockedFlagId: string
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ShardSet {
+  id: string
+  gameId: string
+  key?: string
+  name?: string
+  shardIds: string[]
+  sequenceLength: number
+  sequence?: number[]
+  major: boolean
+  lockInSceneId?: string
+  onLockIn?: Effect[]
+  schemaVersion: number
+  createdAt: string
+  updatedAt: string
+}
 
 export type TriggerKind =
   | 'onHotspot'
@@ -952,6 +986,7 @@ export type TriggerKind =
   | 'onEncounterWin'
   | 'onEncounterLose'
   | 'onDialogueEnd'
+  | 'onShardLockIn'
 
 export interface Trigger {
   id: string
@@ -1359,6 +1394,10 @@ export interface AssetPipelineProject {
   storyCircles?: StoryCircle[]
   /** Story canon: reveal tokens (per-game label, e.g. memory fragments). Optional on disk. */
   revealTokens?: RevealToken[]
+  /** Phase A: thin shard catalog. Optional on disk. */
+  shards?: GameShard[]
+  /** Phase A: shard sets (lock-in units). Optional on disk. */
+  shardSets?: ShardSet[]
   createdAt: string
   updatedAt: string
 }

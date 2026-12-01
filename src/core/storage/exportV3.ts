@@ -30,6 +30,7 @@ import type {
 import { findRecord } from '../../shared/story/conditions'
 import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
+import { defaultSetSequence, lintShardsAndSets } from '../../shared/story/shards'
 
 export const KNOWN_EFFECT_KEYS = [
   'setFlag',
@@ -42,6 +43,7 @@ export const KNOWN_EFFECT_KEYS = [
   'moveToRegion',
   'returnToWorldMap',
   'grantRevealToken',
+  'grantShard',
   'refillLife',
   'addHeartContainer'
 ] as const
@@ -256,6 +258,9 @@ function lintEffectsRefs(
     if ('grantRevealToken' in effect && !findRecord(pipeline.revealTokens || [], effect.grantRevealToken.tokenId, gameId)) {
       missingRef('reveal token', effect.grantRevealToken.tokenId, `${p}.grantRevealToken.tokenId`, result)
     }
+    if ('grantShard' in effect && !findRecord(pipeline.shards || [], effect.grantShard.shardId, gameId)) {
+      missingRef('shard', effect.grantShard.shardId, `${p}.grantShard.shardId`, result)
+    }
   })
 }
 
@@ -268,6 +273,7 @@ function resolveTriggerSource(pipeline: AssetPipelineProject, trigger: { kind: s
     return Boolean(findRecord(pipeline.encounters || [], sourceRef, gameId))
   }
   if (kind === 'onDialogueEnd') return Boolean(findRecord(pipeline.dialogues || [], sourceRef, gameId))
+  if (kind === 'onShardLockIn') return Boolean(findRecord(pipeline.shardSets || [], sourceRef, gameId))
   return false
 }
 
@@ -283,6 +289,10 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string)
     if (/not a multiple of/i.test(issue.message)) continue
     const level = issue.level === 'error' ? 'error' : 'warning'
     addCheck(result.checks, result.errors, result.warnings, `life:${issue.path}`, level, issue.message)
+  }
+  for (const issue of lintShardsAndSets(pipeline, gameId)) {
+    const level = issue.level === 'error' ? 'error' : 'warning'
+    addCheck(result.checks, result.errors, result.warnings, `shard:${issue.path}`, level, issue.message)
   }
   lintExportDamageMultiples(pipeline, gameId, result)
 
@@ -570,6 +580,8 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
   flags?: GameFlag[]
   triggers?: AssetPipelineProject['triggers']
   revealTokens?: AssetPipelineProject['revealTokens']
+  shards?: AssetPipelineProject['shards']
+  shardSets?: AssetPipelineProject['shardSets']
   revealTokenRules?: ExportManifestRevealTokenRules
   tuningProfiles?: AssetPipelineProject['gameDefinitions'][number]['tuningProfiles']
   scenes?: ExportManifestScene[]
@@ -603,6 +615,14 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game): 
     flags: inGame(pipeline.flags),
     triggers: inGame(pipeline.triggers),
     revealTokens: inGame(pipeline.revealTokens),
+    shards: inGame(pipeline.shards),
+    shardSets: inGame(pipeline.shardSets).map((set) => {
+      const rec = { ...set }
+      if (!rec.sequence || rec.sequence.length === 0) {
+        rec.sequence = defaultSetSequence(set, inGame(pipeline.shards))
+      }
+      return rec
+    }),
     revealTokenRules: DEFAULT_REVEAL_TOKEN_RULES,
     tuningProfiles: definition?.tuningProfiles,
     scenes: scenes.length > 0 ? scenes : undefined,

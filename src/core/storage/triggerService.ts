@@ -12,6 +12,7 @@ import { errorMessages, type ContentIssue } from '@shared/worldContent/issues'
 import { bindCondition, bindEffects, parseCondition, parseEffects } from '@shared/story/conditions'
 import {
   assertCanRemoveTrigger,
+  bindTriggerSource,
   parseTriggerKind,
   triggersOf,
   validateTrigger
@@ -119,6 +120,7 @@ export async function createTrigger(
       )
     }
     if (input.notes) known.notes = String(input.notes)
+    known.sourceRef = bindTriggerSource(pipeline, known)
     throwIssues(validateTrigger(pipeline, known))
     pipeline.triggers.push(known)
     return known
@@ -160,6 +162,7 @@ export async function updateTrigger(
     }
     if (patch.key === '') delete next.key
     if (patch.notes === '' || patch.notes === null) delete next.notes
+    next.sourceRef = bindTriggerSource(pipeline, next)
     throwIssues(validateTrigger(pipeline, next))
     const idx = (pipeline.triggers || []).findIndex((t) => t.id === existing.id)
     if (idx >= 0) pipeline.triggers![idx] = next
