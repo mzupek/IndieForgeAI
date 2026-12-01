@@ -331,6 +331,62 @@ function testPhasesAndNoiseAndScenes(): void {
   console.log('✓ phases, noise, derived node sceneId, pad shardId')
 }
 
+function testEntrySceneLints(): void {
+  const pipeline = base()
+  const world = pipeline.worlds![0]!
+  const stage = pipeline.stages![0]!
+
+  const missingWorldScene = {
+    ...pipeline,
+    worlds: [{ ...world, entrySceneId: undefined }]
+  }
+  const missing = lintCommCampaign(missingWorldScene, 'game-a')
+  assert.ok(
+    missing.some((i) => i.level === 'error' && /unlimited continues requires entrySceneId/.test(i.message)),
+    missing.map((i) => i.message).join('; ')
+  )
+
+  const mapBase = {
+    backgroundAssetId: 'bg-map',
+    nodes: [{ id: 'n-start', stageId: 'stage-a', pos: [0.18, 0.72] as [number, number] }],
+    paths: [] as []
+  }
+  const mappedNoStart = {
+    ...pipeline,
+    worlds: [{ ...world, entrySceneId: undefined, map: { ...mapBase } as typeof world.map }]
+  }
+  const noStart = lintCommCampaign(mappedNoStart, 'game-a')
+  assert.ok(
+    noStart.some((i) => i.level === 'error' && /startNodeId is required when a map is present/.test(i.message)),
+    noStart.map((i) => i.message).join('; ')
+  )
+  assert.ok(!noStart.some((i) => /unlimited continues requires entrySceneId/.test(i.message)))
+
+  const mappedNoStageScene = {
+    ...pipeline,
+    stages: [{ ...stage, entrySceneId: undefined }],
+    worlds: [{ ...world, entrySceneId: undefined, map: { ...mapBase, startNodeId: 'n-start' } }]
+  }
+  const stageMissing = lintCommCampaign(mappedNoStageScene, 'game-a')
+  assert.ok(
+    stageMissing.some((i) => i.level === 'error' && /start node stage requires a resolving entrySceneId/.test(i.message)),
+    stageMissing.map((i) => i.message).join('; ')
+  )
+  assert.ok(!stageMissing.some((i) => /unlimited continues requires entrySceneId/.test(i.message)))
+
+  const mappedOk = {
+    ...pipeline,
+    worlds: [{ ...world, entrySceneId: undefined, map: { ...mapBase, startNodeId: 'n-start' } }]
+  }
+  const ok = lintCommCampaign(mappedOk, 'game-a')
+  assert.equal(
+    ok.filter((i) => i.level === 'error' && /entrySceneId|startNodeId/.test(i.message)).length,
+    0,
+    ok.map((i) => i.message).join('; ')
+  )
+  console.log('✓ entrySceneId lints: no-map Adventure world; mapped startNode + stage scene')
+}
+
 function testEffectsParse(): void {
   const issues: import('../worldContent/issues').ContentIssue[] = []
   const effects = parseEffects(
@@ -355,6 +411,7 @@ function main(): void {
   testAddPadAndUnlocksOn()
   testContinueAndReplay()
   testPhasesAndNoiseAndScenes()
+  testEntrySceneLints()
   testEffectsParse()
   console.log('\n✓ comm campaign tests passed')
 }

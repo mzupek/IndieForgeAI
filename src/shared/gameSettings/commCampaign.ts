@@ -434,16 +434,12 @@ export function lintEntryScenes(pipeline: AssetPipelineProject, gameId: string):
   for (const world of pipeline.worlds || []) {
     if (world.gameId !== gameId) continue
     const path = `worlds.${world.key || world.id}`
-    if (adventureUnlimited) {
-      if (!world.entrySceneId) {
-        issues.push(errorIssue(`${path}.entrySceneId`, 'Adventure world with unlimited continues requires entrySceneId'))
-      } else if (!resolveScene(world.entrySceneId)) {
+    // (a) A world with a map must have a resolving startNodeId whose stage has entrySceneId.
+    // (b) An Adventure world with unlimited continues and no map must have entrySceneId.
+    if (world.map) {
+      if (world.entrySceneId && !resolveScene(world.entrySceneId)) {
         issues.push(errorIssue(`${path}.entrySceneId`, `entrySceneId '${world.entrySceneId}' was not found`))
       }
-    } else if (world.entrySceneId && !resolveScene(world.entrySceneId)) {
-      issues.push(errorIssue(`${path}.entrySceneId`, `entrySceneId '${world.entrySceneId}' was not found`))
-    }
-    if (world.map) {
       const startId = world.map.startNodeId
       if (!startId) {
         issues.push(errorIssue(`${path}.map.startNodeId`, 'startNodeId is required when a map is present'))
@@ -474,6 +470,14 @@ export function lintEntryScenes(pipeline: AssetPipelineProject, gameId: string):
           )
         }
       }
+    } else if (adventureUnlimited) {
+      if (!world.entrySceneId) {
+        issues.push(errorIssue(`${path}.entrySceneId`, 'Adventure world with unlimited continues requires entrySceneId'))
+      } else if (!resolveScene(world.entrySceneId)) {
+        issues.push(errorIssue(`${path}.entrySceneId`, `entrySceneId '${world.entrySceneId}' was not found`))
+      }
+    } else if (world.entrySceneId && !resolveScene(world.entrySceneId)) {
+      issues.push(errorIssue(`${path}.entrySceneId`, `entrySceneId '${world.entrySceneId}' was not found`))
     }
   }
   for (const stage of pipeline.stages || []) {
