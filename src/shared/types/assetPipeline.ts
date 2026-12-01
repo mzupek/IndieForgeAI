@@ -792,6 +792,13 @@ export interface StoryboardShot {
    * Timeline Play fires each cue once per forward-play crossing of `t`.
    */
   eventCues?: ShotEventCue[]
+
+  /**
+   * Comic-style dialog/narration callouts (speech bubble, caption box, thought
+   * bubble) drawn over the stage for a time range. Distinct from P2 text layers:
+   * callouts carry a speaker, a tail target, timing, and an optional dialogue line link.
+   */
+  callouts?: ShotCallout[]
   
   /** Notes for engineer */
   notes?: string
@@ -808,6 +815,40 @@ export interface ShotEventCue {
   /** Shot time (seconds) when Play should fire this named event */
   t: number
   eventId: string
+  schemaVersion: 1
+}
+
+export type ShotCalloutKind = 'bubble' | 'caption' | 'thought'
+
+/**
+ * One comic callout on a shot. Times are studio seconds (export converts to ms).
+ * Active on the half-open range `[t, t + durationSec)`.
+ */
+export interface ShotCallout {
+  id: string
+  kind: ShotCalloutKind
+  /** Display text. May be empty when `lineId` links a dialogue line (the line text is used). */
+  text: string
+  /** Character (same game) speaking or thinking. Optional for captions/narration. */
+  speakerCharacterId?: string
+  /** Callout box center in normalized stage space [0,1] (x right, y down). */
+  anchor: { x: number; y: number }
+  /** Optional tail target: a layer id on this shot, or a character id with a layer on this shot. */
+  tailTargetId?: string
+  /** Start time in seconds on the shot */
+  t: number
+  /** Duration in seconds (> 0); must end within the shot */
+  durationSec: number
+  /** Free-form style key for the runtime (e.g. "shout", "whisper"). */
+  styleKey?: string
+  /** Font reference (Font id, Game Definition theme slot id, or "default") */
+  fontRef?: string
+  /** Palette reference (Palette id, Game Definition theme slot id, or "default") */
+  paletteRef?: string
+  /** Optional link to a dialogue record (same game) */
+  dialogueId?: string
+  /** Optional dialogue node id within `dialogueId` */
+  lineId?: string
   schemaVersion: 1
 }
 

@@ -10,7 +10,8 @@ import type {
   ShotClipBlock,
   ShotAudioBlock,
   ShotEventCue,
-  ShotBackgroundKey
+  ShotBackgroundKey,
+  ShotCallout
 } from '@shared/types/assetPipeline'
 import { getAssetPipeline, updateAssetPipeline } from './studioStorage'
 import { validateLayerReferences } from '../../shared/storyboard/layerValidation'
@@ -53,6 +54,17 @@ import {
   validateBackgroundKey
 } from '../../shared/storyboard/backgroundKeys'
 import { validateLayerVisibilityRange } from '../../shared/storyboard/layerVisibilityRange'
+import {
+  buildCallout,
+  ensureShotCallouts,
+  findCallout,
+  findCalloutDialogue,
+  resolveCalloutTail,
+  sortCallouts,
+  validateCallout,
+  type CalloutInput
+} from '../../shared/storyboard/callouts'
+import { getShotGameId } from '../../shared/storyboard/layerValidation'
 
 /**
  * Create a new storyboard
@@ -432,6 +444,7 @@ export async function removeLayer(
   
   shot.layers = shot.layers.filter((l) => l.id !== layerId)
   shot.clipTrack = (shot.clipTrack || []).filter((b) => b.layerId !== layerId)
+  clearUnresolvedCalloutTails(shot)
   shot.updatedAt = new Date().toISOString()
   purgeBindingsForLayers(pipeline, [layerId])
   
@@ -1160,6 +1173,95 @@ export async function removeShotBackgroundKey(
   const found = findBackgroundKey(pipeline, keyId)
   if (!found) throw new Error(`Background key not found: ${keyId}`)
   found.shot.backgroundKeys = (found.shot.backgroundKeys || []).filter((k) => k.id !== keyId)
+  found.shot.updatedAt = new Date().toISOString()
+  await updateAssetPipeline(pipeline, dataDirOverride)
+}
+
+/** Drop callout tail targets that no longer resolve on the shot (after a layer removal). */
+function clearUnresolvedCalloutTails(shot: StoryboardShot): void {
+  for (const callout of shot.callouts || []) {
+    const tail = resolveCalloutTail(callout, shot)
+    if (tail && 'error' in tail) delete callout.tailTargetId
+  }
+}
+
+/** Store dialogue links by record id (CLI may pass a key or @key). */
+function normalizeCalloutDialogueRef(
+  callout: ShotCallout,
+  pipeline: Awaited<ReturnType<typeof getAssetPipeline>>,
+  shotId: string
+): void {
+  if (!callout.dialogueId) return
+  const dialogue = findCalloutDialogue(pipeline, getShotGameId(pipeline, shotId), callout.dialogueId)
+  if (dialogue) callout.dialogueId = dialogue.id
+}
+
+/**
+ * Comic callouts (speech bubble / caption / thought) on a shot.
+ * Errors (unresolved refs, timing outside the shot) throw; warnings are returned.
+ */
+export async function addShotCallout(
+  shotId: string,
+  input: CalloutInput,
+  dataDirOverride?: string
+): Promise<{ callout: ShotCallout; warnings: string[] }> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  const shot = pipeline.storyboardShots.find((s) => s.id === shotId)
+  if (!shot) throw new Error(`Shot not found: ${shotId}`)
+  const callout = buildCallout(randomUUID(), input)
+  normalizeCalloutDialogueRef(callout, pipeline, shotId)
+  const { warnings } = validateCallout(callout, pipeline, shot)
+  ensureShotCallouts(shot).push(callout)
+  sortCallouts(shot.callouts!)
+  shot.updatedAt = new Date().toISOString()
+  await updateAssetPipeline(pipeline, dataDirOverride)
+  return { callout, warnings }
+}
+
+export async function listShotCallouts(
+  shotId: string,
+  dataDirOverride?: string
+): Promise<ShotCallout[]> {
+  const shot = await getShot(shotId, dataDirOverride)
+  if (!shot) throw new Error(`Shot not found: ${shotId}`)
+  return sortCallouts([...(shot.callouts || [])])
+}
+
+export async function getShotCallout(
+  calloutId: string,
+  dataDirOverride?: string
+): Promise<{ shotId: string; callout: ShotCallout } | undefined> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  const found = findCallout(pipeline, calloutId)
+  if (!found) return undefined
+  return { shotId: found.shot.id, callout: found.callout }
+}
+
+export async function updateShotCallout(
+  calloutId: string,
+  patch: CalloutInput,
+  dataDirOverride?: string
+): Promise<{ callout: ShotCallout; warnings: string[] }> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  const found = findCallout(pipeline, calloutId)
+  if (!found) throw new Error(`Callout not found: ${calloutId}`)
+  const next = buildCallout(calloutId, patch, found.callout)
+  normalizeCalloutDialogueRef(next, pipeline, found.shot.id)
+  const { warnings } = validateCallout(next, pipeline, found.shot)
+  found.shot.callouts = sortCallouts((found.shot.callouts || []).map((c) => (c.id === calloutId ? next : c)))
+  found.shot.updatedAt = new Date().toISOString()
+  await updateAssetPipeline(pipeline, dataDirOverride)
+  return { callout: next, warnings }
+}
+
+export async function removeShotCallout(
+  calloutId: string,
+  dataDirOverride?: string
+): Promise<void> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  const found = findCallout(pipeline, calloutId)
+  if (!found) throw new Error(`Callout not found: ${calloutId}`)
+  found.shot.callouts = (found.shot.callouts || []).filter((c) => c.id !== calloutId)
   found.shot.updatedAt = new Date().toISOString()
   await updateAssetPipeline(pipeline, dataDirOverride)
 }

@@ -1797,6 +1797,32 @@ forge shot event-cue update --id <cueId> [--time <seconds>] [--event <eventId>] 
 forge shot event-cue remove --id <cueId> [--json]
 ```
 
+### Shot callouts (comic dialog / narration)
+
+Authored `shot.callouts[]` are comic-style callouts drawn over the stage for a time range: `bubble` (speech balloon with a tail), `caption` (narration box, no tail), or `thought` (cloud with a dotted tail). They are **not** P2 text layers: a callout carries a speaker character, a normalized anchor, an optional tail target, start/duration, a style key or font/palette, and an optional link to a dialogue line (`--dialogue` + `--line`). With a linked line and empty `--text`, the line text is displayed and exported.
+
+Validation (errors refuse the write and fail export lint; warnings print `⚠`):
+
+- errors: unknown kind; anchor outside `[0,1]`; start < 0; duration <= 0; callout ending after the shot; speaker not a character in the shot's game; tail target not a layer on this shot or a character with a layer on this shot; dialogue not in the game; `--line` without `--dialogue` or not a node of that dialogue; empty text with no linked line text; unresolved font/palette ref.
+- warnings: tail on a `caption` (ignored); speaker differs from the linked dialogue line's speaker.
+
+Removing a layer clears callout tails that no longer resolve. Deleting a dialogue is blocked while a callout links it. Shrinking the shot is refused while a callout would end past the new end. Export emits `storyboards[].shots[].callouts[]` (omitted when empty); see EXPORT.md.
+
+Times are seconds (`--start`, `--duration`) or milliseconds (`--start-ms`, `--duration-ms`). Defaults on add: kind `bubble`, anchor `0.5,0.2`, start `0`, duration `2`. On update, only the given fields change; pass `""` to clear an optional field (clearing `--dialogue` also clears `--line`).
+
+```bash
+forge shot callout add --shot <shotId> [--kind bubble|caption|thought] [--text <text>] \
+  [--speaker <characterId>] [--x <0..1>] [--y <0..1>] [--tail <layerOrCharacterId>] \
+  [--start <seconds> | --start-ms <ms>] [--duration <seconds> | --duration-ms <ms>] \
+  [--style <key>] [--font <ref>] [--palette <ref>] [--dialogue <idOrKey>] [--line <nodeId>] [--json]
+forge shot callout list --shot <shotId> [--json]
+forge shot callout show --id <calloutId> [--json]
+forge shot callout update --id <calloutId> [same options as add] [--json]
+forge shot callout remove --id <calloutId> [--json]
+```
+
+`add` / `update` with `--json` print `{ "callout": {...}, "warnings": [...] }`.
+
 ---
 
 ## Layer Management

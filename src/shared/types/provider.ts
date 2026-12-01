@@ -644,6 +644,20 @@ export interface IndieForgeAPI {
       updates: { t?: number; eventId?: string }
     ) => Promise<any>
     deleteShotEventCue: (projectId: string, cueId: string) => Promise<any>
+    /** Comic callouts. `null` clears an optional field on update. */
+    addShotCallout: (
+      projectId: string,
+      shotId: string,
+      input: ShotCalloutIpcInput
+    ) => Promise<any>
+    listShotCallouts: (shotId: string) => Promise<any[]>
+    getShotCallout: (calloutId: string) => Promise<any>
+    updateShotCallout: (
+      projectId: string,
+      calloutId: string,
+      updates: ShotCalloutIpcInput
+    ) => Promise<any>
+    deleteShotCallout: (projectId: string, calloutId: string) => Promise<any>
     addShotBackgroundKey: (
       projectId: string,
       shotId: string,
@@ -938,4 +952,21 @@ export type {
   IndieForgeProject,
   ProjectSummary,
   VisualGenerationOverrides
+}
+
+/** IPC input for shot callouts (mirrors shared/storyboard/callouts CalloutInput). */
+export interface ShotCalloutIpcInput {
+  kind?: 'bubble' | 'caption' | 'thought'
+  text?: string
+  speakerCharacterId?: string | null
+  anchorX?: number
+  anchorY?: number
+  tailTargetId?: string | null
+  t?: number
+  durationSec?: number
+  styleKey?: string | null
+  fontRef?: string | null
+  paletteRef?: string | null
+  dialogueId?: string | null
+  lineId?: string | null
 }

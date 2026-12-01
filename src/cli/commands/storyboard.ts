@@ -36,6 +36,11 @@ import {
   getShotEventCue,
   updateShotEventCue,
   removeShotEventCue,
+  addShotCallout,
+  listShotCallouts,
+  getShotCallout,
+  updateShotCallout,
+  removeShotCallout,
   addShotBackgroundKey,
   listShotBackgroundKeys,
   getShotBackgroundKey,
@@ -62,6 +67,7 @@ import {
 } from '../../shared/storyboard/audioBlocks'
 import { simulateEventFire } from '../../shared/storyboard/eventPreview'
 import { describeBackgroundKey } from '../../shared/storyboard/backgroundKeys'
+import { describeCallout, type CalloutInput } from '../../shared/storyboard/callouts'
 import { parseVisibilityBound } from '../../shared/storyboard/layerVisibilityRange'
 import { getAssetPipeline } from '../../core/storage/studioStorage'
 import { getDataDir } from '../../core/storage/dataDir'
@@ -214,7 +220,7 @@ export function registerStoryboardCommands(program: Command): void {
   // Shot commands
   const shotCmd = program
     .command('shot')
-    .description('Manage shots, clip blocks, audio blocks, event cues, and cinematography')
+    .description('Manage shots, clip blocks, audio blocks, event cues, callouts, and cinematography')
 
   shotCmd
     .command('add')
@@ -252,7 +258,7 @@ export function registerStoryboardCommands(program: Command): void {
     .description('Update shot properties')
     .requiredOption('--id <shotId>', 'Shot ID')
     .option('--name <name>', 'New name')
-    .option('--duration <seconds>', 'Duration in seconds (user-entered; shrink is refused if audio/clips/keys/camera/effects/event-cues/background-keys/visibility-range would be cut; previous length is not restored from history)')
+    .option('--duration <seconds>', 'Duration in seconds (user-entered; shrink is refused if audio/clips/keys/camera/effects/event-cues/callouts/background-keys/visibility-range would be cut; previous length is not restored from history)')
     .option('--notes <text>', 'Notes for engineer')
     .option('--background-image <path>', 'Direct-import image (copied into studio backgrounds/; not an external path)')
     .option('--background-asset <id>', 'Library visual asset id (selected Game; full image, not thumbnail)')
@@ -909,6 +915,167 @@ export function registerStoryboardCommands(program: Command): void {
           console.log(JSON.stringify({ deleted: true, cueId: options.id }, null, 2))
         } else {
           console.log(`✓ Removed event cue: ${options.id}`)
+        }
+      } catch (err) {
+        console.error('Error:', err instanceof Error ? err.message : err)
+        process.exit(1)
+      }
+    })
+
+  const shotCalloutCmd = shotCmd
+    .command('callout')
+    .description(
+      'Comic dialog/narration callouts on a shot: speech bubble, caption box, or thought bubble with speaker, anchor, tail, timing, and an optional dialogue line link. Times are seconds (or --start-ms/--duration-ms). Pass "" to clear an optional field on update.'
+    )
+
+  const calloutOptions = (cmd: Command): Command =>
+    cmd
+      .option('--kind <kind>', 'bubble | caption | thought')
+      .option('--text <text>', 'Callout text (may be empty when --line links a dialogue line)')
+      .option('--speaker <characterId>', 'Speaker character id (same game)')
+      .option('--x <0..1>', 'Anchor x (box center) in normalized stage space')
+      .option('--y <0..1>', 'Anchor y (box center) in normalized stage space')
+      .option('--tail <layerOrCharacterId>', 'Tail target: a layer id on this shot, or a character id with a layer on this shot')
+      .option('--start <seconds>', 'Start time on the shot (seconds)')
+      .option('--start-ms <ms>', 'Start time on the shot (milliseconds)')
+      .option('--duration <seconds>', 'Duration (seconds, > 0, must end within the shot)')
+      .option('--duration-ms <ms>', 'Duration (milliseconds)')
+      .option('--style <key>', 'Free-form style key for the runtime (e.g. shout, whisper)')
+      .option('--font <ref>', 'Font id, Game Definition theme slot id, or "default"')
+      .option('--palette <ref>', 'Palette id, Game Definition theme slot id, or "default"')
+      .option('--dialogue <idOrKey>', 'Link a dialogue record (id, key, or @key)')
+      .option('--line <nodeId>', 'Dialogue node id within --dialogue')
+      .option('--json', 'Output as JSON')
+
+  const calloutInputFromOptions = (options: Record<string, any>): CalloutInput => {
+    const msToSec = (raw: string, label: string): number => {
+      const n = Number(raw)
+      if (String(raw).trim() === '' || !Number.isFinite(n)) throw new Error(`${label} must be a number, got '${raw}'`)
+      return n / 1000
+    }
+    if (options.start !== undefined && options.startMs !== undefined) throw new Error('Use --start or --start-ms, not both')
+    if (options.duration !== undefined && options.durationMs !== undefined) {
+      throw new Error('Use --duration or --duration-ms, not both')
+    }
+    const input: CalloutInput = {}
+    if (options.kind !== undefined) input.kind = options.kind
+    if (options.text !== undefined) input.text = options.text
+    if (options.speaker !== undefined) input.speakerCharacterId = options.speaker
+    if (options.x !== undefined) input.anchorX = options.x
+    if (options.y !== undefined) input.anchorY = options.y
+    if (options.tail !== undefined) input.tailTargetId = options.tail
+    if (options.start !== undefined) input.t = options.start
+    if (options.startMs !== undefined) input.t = msToSec(options.startMs, '--start-ms')
+    if (options.duration !== undefined) input.durationSec = options.duration
+    if (options.durationMs !== undefined) input.durationSec = msToSec(options.durationMs, '--duration-ms')
+    if (options.style !== undefined) input.styleKey = options.style
+    if (options.font !== undefined) input.fontRef = options.font
+    if (options.palette !== undefined) input.paletteRef = options.palette
+    if (options.dialogue !== undefined) input.dialogueId = options.dialogue
+    if (options.line !== undefined) input.lineId = options.line
+    return input
+  }
+
+  calloutOptions(
+    shotCalloutCmd
+      .command('add')
+      .description('Add a callout to a shot (defaults: kind bubble, anchor 0.5,0.2, start 0s, duration 2s)')
+      .requiredOption('--shot <shotId>', 'Shot ID')
+  ).action(async (options, cmd) => {
+    try {
+      const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+      const result = await addShotCallout(options.shot, calloutInputFromOptions(options), getDataDir(mergedOpts.dataDir))
+      if (mergedOpts.json) {
+        console.log(JSON.stringify(result, null, 2))
+      } else {
+        console.log(`✓ Callout ${describeCallout(result.callout)}`)
+        for (const w of result.warnings) console.log(`⚠ ${w}`)
+      }
+    } catch (err) {
+      console.error('Error:', err instanceof Error ? err.message : err)
+      process.exit(1)
+    }
+  })
+
+  shotCalloutCmd
+    .command('list')
+    .description('List callouts on a shot (sorted by start time)')
+    .requiredOption('--shot <shotId>', 'Shot ID')
+    .option('--json', 'Output as JSON')
+    .action(async (options, cmd) => {
+      try {
+        const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+        const callouts = await listShotCallouts(options.shot, getDataDir(mergedOpts.dataDir))
+        if (mergedOpts.json) {
+          console.log(JSON.stringify(callouts, null, 2))
+        } else if (callouts.length === 0) {
+          console.log('No callouts')
+        } else {
+          for (const callout of callouts) console.log(describeCallout(callout))
+        }
+      } catch (err) {
+        console.error('Error:', err instanceof Error ? err.message : err)
+        process.exit(1)
+      }
+    })
+
+  shotCalloutCmd
+    .command('show')
+    .description('Show one callout')
+    .requiredOption('--id <calloutId>', 'Callout ID')
+    .option('--json', 'Output as JSON')
+    .action(async (options, cmd) => {
+      try {
+        const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+        const found = await getShotCallout(options.id, getDataDir(mergedOpts.dataDir))
+        if (!found) throw new Error(`Callout not found: ${options.id}`)
+        if (mergedOpts.json) {
+          console.log(JSON.stringify(found, null, 2))
+        } else {
+          console.log(`shot=${found.shotId}  ${describeCallout(found.callout)}`)
+        }
+      } catch (err) {
+        console.error('Error:', err instanceof Error ? err.message : err)
+        process.exit(1)
+      }
+    })
+
+  calloutOptions(
+    shotCalloutCmd
+      .command('update')
+      .description('Update a callout (only the given fields change; "" clears an optional field)')
+      .requiredOption('--id <calloutId>', 'Callout ID')
+  ).action(async (options, cmd) => {
+    try {
+      const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+      const input = calloutInputFromOptions(options)
+      if (Object.keys(input).length === 0) throw new Error('Provide at least one field to update')
+      const result = await updateShotCallout(options.id, input, getDataDir(mergedOpts.dataDir))
+      if (mergedOpts.json) {
+        console.log(JSON.stringify(result, null, 2))
+      } else {
+        console.log(`✓ Updated callout ${describeCallout(result.callout)}`)
+        for (const w of result.warnings) console.log(`⚠ ${w}`)
+      }
+    } catch (err) {
+      console.error('Error:', err instanceof Error ? err.message : err)
+      process.exit(1)
+    }
+  })
+
+  shotCalloutCmd
+    .command('remove')
+    .description('Remove a callout (does not touch dialogue records)')
+    .requiredOption('--id <calloutId>', 'Callout ID')
+    .option('--json', 'Output as JSON')
+    .action(async (options, cmd) => {
+      try {
+        const mergedOpts = { ...cmd.parent!.parent!.parent!.opts(), ...options }
+        await removeShotCallout(options.id, getDataDir(mergedOpts.dataDir))
+        if (mergedOpts.json) {
+          console.log(JSON.stringify({ deleted: true, calloutId: options.id }, null, 2))
+        } else {
+          console.log(`✓ Removed callout: ${options.id}`)
         }
       } catch (err) {
         console.error('Error:', err instanceof Error ? err.message : err)

@@ -121,6 +121,11 @@ import {
   getShotEventCue,
   updateShotEventCue,
   removeShotEventCue,
+  addShotCallout,
+  listShotCallouts,
+  getShotCallout,
+  updateShotCallout,
+  removeShotCallout,
   addShotBackgroundKey,
   listShotBackgroundKeys,
   getShotBackgroundKey,
@@ -1229,6 +1234,38 @@ export function registerIpcHandlers(): void {
     IPC_CHANNELS.SHOT_EVENT_CUE_DELETE,
     async (_e, projectId: string, cueId: string) => {
       await removeShotEventCue(cueId)
+      return await loadProject(projectId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.SHOT_CALLOUT_ADD,
+    async (_e, projectId: string, shotId: string, input: any) => {
+      await addShotCallout(shotId, input)
+      return await loadProject(projectId)
+    }
+  )
+
+  ipcMain.handle(IPC_CHANNELS.SHOT_CALLOUT_LIST, async (_e, shotId: string) => {
+    return await listShotCallouts(shotId)
+  })
+
+  ipcMain.handle(IPC_CHANNELS.SHOT_CALLOUT_GET, async (_e, calloutId: string) => {
+    return await getShotCallout(calloutId)
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.SHOT_CALLOUT_UPDATE,
+    async (_e, projectId: string, calloutId: string, updates: any) => {
+      await updateShotCallout(calloutId, updates)
+      return await loadProject(projectId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.SHOT_CALLOUT_DELETE,
+    async (_e, projectId: string, calloutId: string) => {
+      await removeShotCallout(calloutId)
       return await loadProject(projectId)
     }
   )

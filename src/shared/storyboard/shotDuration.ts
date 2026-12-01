@@ -18,6 +18,7 @@ export type ShotDurationBlockerKind =
   | 'event-cue'
   | 'background-key'
   | 'visibility-range'
+  | 'callout'
 
 export function eventCueOutsideDuration(cue: { t: number }, durationSec: number): boolean {
   return durationSec + TIMED_KEY_TIME_EPS < cue.t
@@ -121,6 +122,19 @@ export function collectShotDurationBlockers(
         id: cue.id,
         t: cue.t,
         label: `an event cue exists at t=${cue.t}s (${cue.id})`
+      })
+    }
+  }
+
+  for (const callout of shot.callouts || []) {
+    const end = callout.t + callout.durationSec
+    if (durationSec + TIMED_KEY_TIME_EPS < end) {
+      blockers.push({
+        kind: 'callout',
+        id: callout.id,
+        t: callout.t,
+        end,
+        label: `a callout ends at t=${+end.toFixed(3)}s (${callout.id})`
       })
     }
   }

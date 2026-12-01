@@ -249,6 +249,13 @@ export function collectDialogueUsers(pipeline: AssetPipelineProject, dialogueId:
       }
     }
   }
+  for (const shot of pipeline.storyboardShots || []) {
+    for (const callout of shot.callouts || []) {
+      if (callout.dialogueId === dialogueId) {
+        users.push({ id: callout.id, name: `${shot.name || shot.id} callout`, kind: 'shot callout' })
+      }
+    }
+  }
   return users
 }
 

@@ -227,6 +227,16 @@ const api: IndieForgeAPI = {
       ipcRenderer.invoke(IPC_CHANNELS.SHOT_EVENT_CUE_UPDATE, projectId, cueId, updates),
     deleteShotEventCue: (projectId, cueId) =>
       ipcRenderer.invoke(IPC_CHANNELS.SHOT_EVENT_CUE_DELETE, projectId, cueId),
+    addShotCallout: (projectId, shotId, input) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHOT_CALLOUT_ADD, projectId, shotId, input),
+    listShotCallouts: (shotId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHOT_CALLOUT_LIST, shotId),
+    getShotCallout: (calloutId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHOT_CALLOUT_GET, calloutId),
+    updateShotCallout: (projectId, calloutId, updates) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHOT_CALLOUT_UPDATE, projectId, calloutId, updates),
+    deleteShotCallout: (projectId, calloutId) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHOT_CALLOUT_DELETE, projectId, calloutId),
     addShotBackgroundKey: (projectId, shotId, input) =>
       ipcRenderer.invoke(IPC_CHANNELS.SHOT_BACKGROUND_KEY_ADD, projectId, shotId, input),
     listShotBackgroundKeys: (shotId) =>
