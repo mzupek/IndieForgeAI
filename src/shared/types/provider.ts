@@ -512,6 +512,8 @@ export interface IndieForgeAPI {
   config: {
     getOpenAIKey: () => Promise<{ configured: boolean }>
     setOpenAIKey: (apiKey: string) => Promise<{ ok: true }>
+    getStudioAutoCommit: () => Promise<{ enabled: boolean }>
+    setStudioAutoCommit: (enabled: boolean) => Promise<{ ok: true }>
   }
   export: {
     validate: (gameId: string) => Promise<any>

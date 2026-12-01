@@ -4,6 +4,7 @@ import { getConfigPath } from '../storage/filePaths'
 
 interface AppConfig {
   openaiApiKey?: string
+  studioAutoCommit?: boolean
 }
 
 let cachedConfig: AppConfig | null = null
@@ -45,5 +46,16 @@ export async function isOpenAIConfigured(): Promise<boolean> {
 export async function setOpenAIKey(apiKey: string): Promise<void> {
   const config = await loadConfig()
   config.openaiApiKey = apiKey.trim()
+  await saveConfig(config)
+}
+
+export async function getStudioAutoCommit(): Promise<boolean> {
+  const config = await loadConfig()
+  return config.studioAutoCommit === true
+}
+
+export async function setStudioAutoCommit(enabled: boolean): Promise<void> {
+  const config = await loadConfig()
+  config.studioAutoCommit = Boolean(enabled)
   await saveConfig(config)
 }

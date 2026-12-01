@@ -39,7 +39,7 @@ import {
   loadProject,
   updateProject
 } from '../storage/projectStore'
-import { isOpenAIConfigured, setOpenAIKey } from '../storage/configStore'
+import { isOpenAIConfigured, setOpenAIKey, getStudioAutoCommit, setStudioAutoCommit } from '../storage/configStore'
 import { getProjectsRoot, getVisualAssetDir } from '../storage/filePaths'
 import { getPreviewMimeType } from '../storage/previewMime'
 import { planProject } from '../openai/openaiPlanningService'
@@ -804,6 +804,15 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.CONFIG_SET_OPENAI_KEY, async (_e, apiKey: string) => {
     await setOpenAIKey(apiKey)
     resetOpenAIClient()
+    return { ok: true as const }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.CONFIG_GET_STUDIO_AUTO_COMMIT, async () => ({
+    enabled: await getStudioAutoCommit()
+  }))
+
+  ipcMain.handle(IPC_CHANNELS.CONFIG_SET_STUDIO_AUTO_COMMIT, async (_e, enabled: boolean) => {
+    await setStudioAutoCommit(Boolean(enabled))
     return { ok: true as const }
   })
 

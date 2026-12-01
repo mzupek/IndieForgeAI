@@ -7,6 +7,7 @@ import { mkdir, readFile } from 'fs/promises'
 import { join } from 'path'
 import type { AssetPipelineProject, Font, Palette } from '@shared/types/assetPipeline'
 import { getDataDir } from './dataDir'
+import { scheduleStudioAutoCommit } from './studioAutoCommit'
 import { withLock, atomicWriteFile } from './fileLock'
 import { listProjects as listLegacyProjects } from './projectStorage'
 import {
@@ -320,6 +321,7 @@ async function saveStudioInternal(studio: StudioData, dataDirOverride?: string):
   studio.updatedAt = new Date().toISOString()
   const data = JSON.stringify(studio, null, 2)
   await atomicWriteFile(filePath, data)
+  scheduleStudioAutoCommit(getDataDir(dataDirOverride))
 }
 
 /**

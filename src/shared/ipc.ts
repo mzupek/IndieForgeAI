@@ -54,6 +54,8 @@ export const IPC_CHANNELS = {
   AI_ASSET_DESIGNER_CLEAR: 'ai:assetDesignerClear',
   CONFIG_GET_OPENAI_KEY: 'config:getOpenAIKey',
   CONFIG_SET_OPENAI_KEY: 'config:setOpenAIKey',
+  CONFIG_GET_STUDIO_AUTO_COMMIT: 'config:getStudioAutoCommit',
+  CONFIG_SET_STUDIO_AUTO_COMMIT: 'config:setStudioAutoCommit',
   PIPELINE_CHARACTER_CREATE: 'pipeline:characterCreate',
   PIPELINE_CHARACTER_UPDATE: 'pipeline:characterUpdate',
   PIPELINE_CHARACTER_DELETE: 'pipeline:characterDelete',

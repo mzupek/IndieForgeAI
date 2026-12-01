@@ -110,7 +110,9 @@ const api: IndieForgeAPI = {
   },
   config: {
     getOpenAIKey: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET_OPENAI_KEY),
-    setOpenAIKey: (apiKey) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET_OPENAI_KEY, apiKey)
+    setOpenAIKey: (apiKey) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET_OPENAI_KEY, apiKey),
+    getStudioAutoCommit: () => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_GET_STUDIO_AUTO_COMMIT),
+    setStudioAutoCommit: (enabled) => ipcRenderer.invoke(IPC_CHANNELS.CONFIG_SET_STUDIO_AUTO_COMMIT, enabled)
   },
   export: {
     projectManifest: (projectId, exportDir) =>
