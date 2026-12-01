@@ -16,7 +16,6 @@ import type {
 import type { ShotCalloutIpcInput } from '@shared/types/provider'
 import {
   CALLOUT_KINDS,
-  calloutEnd,
   calloutIssues,
   findCalloutDialogue
 } from '@shared/storyboard/callouts'
@@ -31,6 +30,9 @@ const KIND_LABEL: Record<ShotCalloutKind, string> = {
 
 interface Props {
   callout: ShotCallout
+  /** 0-based position in the shot's read order, and the list length. */
+  position: number
+  total: number
   shot: StoryboardShot
   pipeline: AssetPipelineProject
   gameId: string
@@ -44,22 +46,18 @@ interface Props {
 const labelStyle = { fontSize: '0.75rem', display: 'flex', flexDirection: 'column' as const, gap: '0.15rem' }
 const rowStyle = { display: 'flex', flexWrap: 'wrap' as const, gap: '0.5rem', marginTop: '0.45rem', alignItems: 'flex-end' }
 
-export function CalloutInspector({ callout, shot, pipeline, gameId, fonts, palettes, error, onCommit, onDelete }: Props) {
+export function CalloutInspector({ callout, position, total, shot, pipeline, gameId, fonts, palettes, error, onCommit, onDelete }: Props) {
   const [text, setText] = useState(callout.text)
-  const [start, setStart] = useState(callout.t.toFixed(2))
-  const [duration, setDuration] = useState(callout.durationSec.toFixed(2))
   const [ax, setAx] = useState(callout.anchor.x.toFixed(3))
   const [ay, setAy] = useState(callout.anchor.y.toFixed(3))
   const [styleKey, setStyleKey] = useState(callout.styleKey || '')
 
   useEffect(() => {
     setText(callout.text)
-    setStart(callout.t.toFixed(2))
-    setDuration(callout.durationSec.toFixed(2))
     setAx(callout.anchor.x.toFixed(3))
     setAy(callout.anchor.y.toFixed(3))
     setStyleKey(callout.styleKey || '')
-  }, [callout.id, callout.text, callout.t, callout.durationSec, callout.anchor.x, callout.anchor.y, callout.styleKey])
+  }, [callout.id, callout.text, callout.anchor.x, callout.anchor.y, callout.styleKey])
 
   const characters = (pipeline.characters || []).filter((c) => c.gameId === gameId)
   const dialogues = dialoguesOf(pipeline, gameId)
@@ -71,7 +69,7 @@ export function CalloutInspector({ callout, shot, pipeline, gameId, fonts, palet
     .flatMap((d) => d.themeSlots || [])
   const charLayerIds = new Set(shot.layers.map((l) => l.characterId).filter(Boolean) as string[])
 
-  const commitNumber = (raw: string, current: number, key: 't' | 'durationSec' | 'anchorX' | 'anchorY') => {
+  const commitNumber = (raw: string, current: number, key: 'anchorX' | 'anchorY') => {
     const n = Number(raw)
     if (!Number.isFinite(n) || Math.abs(n - current) < 1e-6) return
     void onCommit({ [key]: n } as ShotCalloutIpcInput)
@@ -94,11 +92,11 @@ export function CalloutInspector({ callout, shot, pipeline, gameId, fonts, palet
         {' · '}
         {KIND_LABEL[callout.kind] || callout.kind}
         {' · '}
-        {callout.t.toFixed(2)}s–{calloutEnd(callout).toFixed(2)}s
+        #{position + 1} of {total}
       </div>
       <div style={{ fontSize: '0.7rem', color: 'var(--muted)', marginTop: '0.25rem' }}>
-        Comic dialog/narration over the stage for [start, start+duration). Drag the box on the stage (Layout) to
-        place it; drag the bar on the Callouts track to retime. Exported as storyboards[].shots[].callouts[].
+        Tap-to-advance comic dialog/narration. Drag the box on the stage (Layout) to place it; reorder in the
+        Callouts list above (list order = read order). Exported as storyboards[].shots[].callouts[] with order.
       </div>
 
       {issues.map((issue) => (
@@ -181,16 +179,6 @@ export function CalloutInspector({ callout, shot, pipeline, gameId, fonts, palet
       </label>
 
       <div style={rowStyle}>
-        <label style={labelStyle}>
-          Start (s)
-          <input type="number" step="0.05" min="0" value={start} style={{ width: '4.5rem' }}
-            onChange={(e) => setStart(e.target.value)} onBlur={() => commitNumber(start, callout.t, 't')} />
-        </label>
-        <label style={labelStyle}>
-          Duration (s)
-          <input type="number" step="0.05" min="0.05" value={duration} style={{ width: '4.5rem' }}
-            onChange={(e) => setDuration(e.target.value)} onBlur={() => commitNumber(duration, callout.durationSec, 'durationSec')} />
-        </label>
         <label style={labelStyle}>
           Anchor x
           <input type="number" step="0.01" min="0" max="1" value={ax} style={{ width: '4.5rem' }}

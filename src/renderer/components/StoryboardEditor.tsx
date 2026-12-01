@@ -113,13 +113,9 @@ import { hitTestTimeline, TIMELINE_HEIGHT_PX } from '@shared/storyboard/timeline
 import { collectEventCueCrossings } from '@shared/storyboard/eventCuePlayback'
 import { eventCueIssues } from '@shared/storyboard/eventCues'
 import {
-  calloutActiveAt,
   calloutDisplayText,
-  calloutEnd,
   calloutIssues,
-  resolveCalloutTail,
-  CALLOUT_TIME_EPS,
-  DEFAULT_CALLOUT_DURATION_SEC
+  resolveCalloutTail
 } from '@shared/storyboard/callouts'
 import {
   drawCallout,
@@ -130,6 +126,7 @@ import {
 } from '@shared/storyboard/calloutShapes'
 import type { ShotCalloutIpcInput } from '@shared/types/provider'
 import { CalloutInspector } from './CalloutInspector'
+import { CalloutList } from './CalloutList'
 import {
   moveLayerInStack,
   reorderLayerToIndex,
@@ -580,17 +577,14 @@ export function StoryboardEditor() {
   const [dragMode, setDragMode] = useState<DragMode>(null)
   const [dragStart, setDragStart] = useState<any>(null)
   const [draggedMarker, setDraggedMarker] = useState<{
-    type: 'camera' | 'effect' | 'timedKey' | 'clipBlock' | 'audioBlock' | 'eventCue' | 'backgroundKey' | 'layerRange' | 'callout'
+    type: 'camera' | 'effect' | 'timedKey' | 'clipBlock' | 'audioBlock' | 'eventCue' | 'backgroundKey' | 'layerRange'
     index: number
     layerId?: string
     keyId?: string
     blockId?: string
     cueId?: string
-    calloutId?: string
     clipDrag?: 'move' | 'trimIn' | 'trimOut'
     grabOffsetSec?: number
-    origT?: number
-    origDurationSec?: number
   } | null>(null)
   
   const [loadedImages, setLoadedImages] = useState<Map<string, LoadedImage>>(new Map())
@@ -662,6 +656,8 @@ export function StoryboardEditor() {
   const [selectedCalloutId, setSelectedCalloutId] = useState<string | null>(null)
   const [confirmDeleteCalloutId, setConfirmDeleteCalloutId] = useState<string | null>(null)
   const [calloutError, setCalloutError] = useState<string | null>(null)
+  /** Index shown by the click-to-step stage preview, or null when not previewing. */
+  const [calloutPreview, setCalloutPreview] = useState<number | null>(null)
   /** Last drawn callout boxes in normalized stage space (for stage hit-testing). */
   const calloutBoxesRef = useRef<Map<string, CalloutBox>>(new Map())
   const [selectedBackgroundKeyId, setSelectedBackgroundKeyId] = useState<string | null>(null)
@@ -940,6 +936,7 @@ export function StoryboardEditor() {
     setSelectedCalloutId(null)
     setConfirmDeleteCalloutId(null)
     setCalloutError(null)
+    setCalloutPreview(null)
     setSelectedBackgroundKeyId(null)
     setConfirmDeleteBackgroundKeyId(null)
     setBackgroundKeyError(null)
@@ -1981,14 +1978,18 @@ export function StoryboardEditor() {
       }
     }
 
-    // Comic callouts (shot.callouts): drawn over layers, in the same stage space.
-    // Selected-but-inactive callouts ghost at low alpha while not playing so they can be placed.
+    // Comic callouts (shot.callouts): untimed, tap-to-advance. While previewing, only the
+    // callout at the preview index is shown; otherwise the selected callout is drawn in Layout
+    // mode so it can be placed. Drawn over layers, in the same stage space.
     const calloutBoxes = new Map<string, CalloutBox>()
     if (pipeline) {
-      for (const callout of selectedShot.callouts || []) {
-        const active = calloutActiveAt(callout, playbackTime)
-        const isSelected = callout.id === selectedCalloutId
-        if (!active && !(isSelected && mode === 'layout' && playbackState !== 'playing')) continue
+      const all: ShotCallout[] = selectedShot.callouts || []
+      const previewing = calloutPreview !== null && calloutPreview < all.length
+      const toDraw = previewing
+        ? [all[calloutPreview as number]]
+        : all.filter((c: ShotCallout) => c.id === selectedCalloutId && mode === 'layout')
+      for (const callout of toDraw) {
+        const isSelected = callout.id === selectedCalloutId && !previewing
         const tail = resolveCalloutTail(callout, selectedShot)
         const tailLayer = tail && !('error' in tail) ? previewLayer(tail.layer) : undefined
         const style = resolveTextStyle(
@@ -2010,21 +2011,27 @@ export function StoryboardEditor() {
           fontPx
         })
         const hasError = calloutIssues(callout, pipeline, selectedShot).some((i) => i.level === 'error')
-        ctx.save()
-        ctx.globalAlpha = active ? 1 : 0.35
         drawCallout(ctx as unknown as CalloutCtx, layout, {
           fontFamily,
           ink: callout.paletteRef && callout.paletteRef !== DEFAULT_PALETTE_REF ? style.color : undefined,
-          selected: isSelected && mode === 'layout',
+          selected: isSelected,
           error: hasError
         })
-        ctx.restore()
         calloutBoxes.set(callout.id, {
           x: layout.box.x / canvas.width,
           y: layout.box.y / canvas.height,
           w: layout.box.w / canvas.width,
           h: layout.box.h / canvas.height
         })
+      }
+      if (previewing) {
+        ctx.save()
+        ctx.font = `${Math.max(10, Math.round(canvas.height * 0.028))}px sans-serif`
+        ctx.textAlign = 'right'
+        ctx.textBaseline = 'bottom'
+        ctx.fillStyle = 'rgba(255,255,255,0.85)'
+        ctx.fillText(`${(calloutPreview as number) + 1} / ${all.length} · click to continue`, canvas.width - 12, canvas.height - 10)
+        ctx.restore()
       }
     }
     calloutBoxesRef.current = calloutBoxes
@@ -2100,7 +2107,7 @@ export function StoryboardEditor() {
         ctx.fillRect(rectX + rectW - 2, rectY + rectH - handleSize + 2, 4, handleSize)
       }
     }
-  }, [selectedShot, selectedLayerId, mode, playbackTime, loadedImages, backgroundImage, clipThumbs, dragStart, getInterpolatedCamera, getActiveEffects, pipeline, gameId, previewSnapshot, clips, videoEpoch, selectedCalloutId, playbackState])
+  }, [selectedShot, selectedLayerId, mode, playbackTime, loadedImages, backgroundImage, clipThumbs, dragStart, getInterpolatedCamera, getActiveEffects, pipeline, gameId, previewSnapshot, clips, videoEpoch, selectedCalloutId, calloutPreview])
 
   const capturePointer = (target: EventTarget | null, pointerId: number) => {
     if (!target || typeof (target as Element).setPointerCapture !== 'function') return
@@ -2121,6 +2128,12 @@ export function StoryboardEditor() {
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
     if (!canvasRef.current || !selectedShot) return
+    // Click-to-step callout preview: any click/tap on the stage advances; no editing meanwhile.
+    if (calloutPreview !== null) {
+      e.preventDefault()
+      advanceCalloutPreview()
+      return
+    }
     capturePointer(e.currentTarget, e.pointerId)
 
     const canvas = canvasRef.current
@@ -2129,7 +2142,7 @@ export function StoryboardEditor() {
     const y = (e.clientY - rect.top) / rect.height
 
     if (mode === 'layout') {
-      // Callouts draw above layers, so they win the hit test (last drawn = top-most).
+      // The selected callout draws above layers, so it wins the hit test.
       const hits = Array.from(calloutBoxesRef.current.entries()).filter(([, box]) => hitTestCalloutBox(box, x, y))
       const hitId = hits.length ? hits[hits.length - 1][0] : null
       const hitCallout = hitId ? callouts.find((c) => c.id === hitId) : undefined
@@ -2395,7 +2408,6 @@ export function StoryboardEditor() {
         durationSec: b.durationSec
       })),
       eventCues: eventCues.map((c) => ({ id: c.id, t: c.t })),
-      callouts: callouts.map((c) => ({ id: c.id, t: c.t, durationSec: c.durationSec })),
       backgroundKeys: backgroundKeys.map((k) => ({ id: k.id, t: k.t })),
       layerRange: selectedLayer
         ? {
@@ -2510,22 +2522,6 @@ export function StoryboardEditor() {
         type: 'eventCue',
         index: eventCues.findIndex((c) => c.id === hit.cueId),
         cueId: hit.cueId
-      })
-      setDragMode('marker' as any)
-      capturePointer(e.currentTarget, e.pointerId)
-      return
-    }
-    if (hit.kind === 'callout') {
-      const callout = callouts.find((c) => c.id === hit.calloutId)
-      selectCallout(hit.calloutId)
-      setDraggedMarker({
-        type: 'callout',
-        index: callouts.findIndex((c) => c.id === hit.calloutId),
-        calloutId: hit.calloutId,
-        clipDrag: hit.clipDrag,
-        grabOffsetSec: hit.grabOffsetSec,
-        origT: callout?.t,
-        origDurationSec: callout?.durationSec
       })
       setDragMode('marker' as any)
       capturePointer(e.currentTarget, e.pointerId)
@@ -2714,26 +2710,6 @@ export function StoryboardEditor() {
           }
           setActiveProject(updatedProject)
         }
-      } else if (draggedMarker.type === 'callout' && draggedMarker.calloutId) {
-        const orig = callouts.find((c) => c.id === draggedMarker.calloutId)
-        if (!orig) return
-        const minDur = 0.05
-        const round3 = (v: number) => Math.round(v * 1000) / 1000
-        const shotDur = selectedShot.durationSec
-        let next: ShotCallout = orig
-        if (draggedMarker.clipDrag === 'trimIn') {
-          const end = calloutEnd(orig)
-          const newT = round3(Math.max(0, Math.min(end - minDur, newTime)))
-          next = { ...orig, t: newT, durationSec: round3(end - newT) }
-        } else if (draggedMarker.clipDrag === 'trimOut') {
-          const newEnd = Math.max(orig.t + minDur, Math.min(shotDur, newTime))
-          next = { ...orig, durationSec: Math.min(round3(newEnd - orig.t), round3(shotDur - orig.t)) }
-        } else {
-          const maxT = Math.max(0, shotDur - orig.durationSec)
-          const rawT = newTime - (draggedMarker.grabOffsetSec || 0)
-          next = { ...orig, t: Math.min(round3(Math.max(0, Math.min(maxT, rawT))), round3(maxT)) }
-        }
-        patchCalloutsLocal(next.id, () => next)
       } else if (draggedMarker.type === 'backgroundKey' && draggedMarker.keyId) {
         const keyId = draggedMarker.keyId
         const clamped = Math.max(0, Math.min(selectedShot.durationSec, newTime))
@@ -2994,16 +2970,6 @@ export function StoryboardEditor() {
           const proj = await window.indieForge.projects.open(projectId!)
           setActiveProject(proj)
         }
-      } else if (draggedMarker.type === 'callout' && draggedMarker.calloutId) {
-        const callout = callouts.find((c) => c.id === draggedMarker.calloutId)
-        const changed =
-          !!callout &&
-          (Math.abs(callout.t - (draggedMarker.origT ?? callout.t)) > CALLOUT_TIME_EPS ||
-            Math.abs(callout.durationSec - (draggedMarker.origDurationSec ?? callout.durationSec)) > CALLOUT_TIME_EPS)
-        if (callout && changed) {
-          await handleCommitCallout(callout.id, { t: callout.t, durationSec: callout.durationSec })
-        }
-        setSelectedCalloutId(draggedMarker.calloutId)
       } else if (draggedMarker.type === 'eventCue' && draggedMarker.cueId) {
         const cue = (selectedShot.eventCues || []).find((c) => c.id === draggedMarker.cueId)
         try {
@@ -4215,22 +4181,20 @@ export function StoryboardEditor() {
     }
   }
 
-  const handleAddCallout = async () => {
+  const handleAddCallout = async (afterSelected: boolean) => {
     if (!selectedShot) return
-    const round2 = (v: number) => Math.round(v * 100) / 100
-    const t = round2(Math.max(0, Math.min(playbackTime, selectedShot.durationSec - 0.05)))
-    const durationSec = round2(Math.max(0.05, Math.min(DEFAULT_CALLOUT_DURATION_SEC, selectedShot.durationSec - t)))
+    const selIdx = callouts.findIndex((c) => c.id === selectedCalloutId)
+    const index = afterSelected && selIdx >= 0 ? selIdx + 1 : undefined
     const before = new Set(callouts.map((c) => c.id))
     try {
       setCalloutError(null)
-      await window.indieForge.pipeline.addShotCallout(projectId!, selectedShot.id, {
-        kind: 'bubble',
-        text: 'New callout',
-        t,
-        durationSec,
-        anchorX: 0.5,
-        anchorY: 0.2
-      })
+      setCalloutPreview(null)
+      await window.indieForge.pipeline.addShotCallout(
+        projectId!,
+        selectedShot.id,
+        { kind: 'bubble', text: 'New callout', anchorX: 0.5, anchorY: 0.2 },
+        index
+      )
       const proj = await reloadProject()
       const ap = proj?.assetPipeline as unknown as AssetPipelineProject | undefined
       const shot = (ap?.storyboardShots || []).find((s) => s.id === selectedShot.id)
@@ -4240,6 +4204,21 @@ export function StoryboardEditor() {
     } catch (err) {
       setCalloutError(err instanceof Error ? err.message : 'Failed to add callout')
     }
+  }
+
+  const handleMoveCallout = async (calloutId: string, toIndex: number) => {
+    try {
+      setCalloutError(null)
+      await window.indieForge.pipeline.moveShotCallout(projectId!, calloutId, toIndex)
+      await reloadProject()
+    } catch (err) {
+      setCalloutError(err instanceof Error ? err.message : 'Failed to reorder callout')
+      await reloadProject()
+    }
+  }
+
+  const advanceCalloutPreview = () => {
+    setCalloutPreview((cur) => (cur === null || cur + 1 >= callouts.length ? null : cur + 1))
   }
 
   const confirmDeleteCalloutNow = async () => {
@@ -4851,11 +4830,11 @@ export function StoryboardEditor() {
                   </button>
                   <button
                     type="button"
-                    onClick={() => void handleAddCallout()}
+                    onClick={() => void handleAddCallout(false)}
                     style={{ fontSize: '0.8rem', padding: '0.25rem 0.5rem' }}
-                    title="Add a comic callout (speech bubble, caption or thought) at the playhead. Set kind, text, speaker, tail and dialogue line in the inspector; drag the box on the stage in Layout mode."
+                    title="Add a tap-to-advance comic callout (speech bubble, caption or thought) at the end of the read order. Reorder and preview in the Callouts list below the timeline."
                   >
-                    + Callout @ {playbackTime.toFixed(1)}s
+                    + Callout
                   </button>
                   <button
                     type="button"
@@ -4929,9 +4908,6 @@ export function StoryboardEditor() {
                 <div style={{ position: 'absolute', left: '0.5rem', top: '245px', fontSize: '0.7rem', fontWeight: 'bold', color: '#F48FB1', zIndex: 5, pointerEvents: 'none' }}>
                   Events
                 </div>
-                <div style={{ position: 'absolute', left: '0.5rem', top: '285px', fontSize: '0.7rem', fontWeight: 'bold', color: '#80DEEA', zIndex: 5, pointerEvents: 'none' }}>
-                  Callouts
-                </div>
                 
                 {/* Track Dividers */}
                 <div style={{ position: 'absolute', left: 0, right: 0, top: '40px', height: '1px', background: 'rgba(255,255,255,0.1)', pointerEvents: 'none' }} />
@@ -4940,7 +4916,6 @@ export function StoryboardEditor() {
                 <div style={{ position: 'absolute', left: 0, right: 0, top: '160px', height: '1px', background: 'rgba(255,255,255,0.1)', pointerEvents: 'none' }} />
                 <div style={{ position: 'absolute', left: 0, right: 0, top: '200px', height: '1px', background: 'rgba(255,255,255,0.1)', pointerEvents: 'none' }} />
                 <div style={{ position: 'absolute', left: 0, right: 0, top: '240px', height: '1px', background: 'rgba(255,255,255,0.1)', pointerEvents: 'none' }} />
-                <div style={{ position: 'absolute', left: 0, right: 0, top: '280px', height: '1px', background: 'rgba(255,255,255,0.1)', pointerEvents: 'none' }} />
                 
                 {/* Playhead - visual indicator, clicks handled by timeline */}
                 <div
@@ -5323,47 +5298,6 @@ export function StoryboardEditor() {
                       }}
                       title={tooltip}
                     />
-                  )
-                })}
-
-                {callouts.map((callout) => {
-                  const duration = selectedShot.durationSec || 1
-                  const left = (callout.t / duration) * 100
-                  const width = Math.max(0.8, (callout.durationSec / duration) * 100)
-                  const selected = selectedCalloutId === callout.id
-                  const issues = pipeline ? calloutIssues(callout, pipeline, selectedShot) : []
-                  const hasError = issues.some((i) => i.level === 'error')
-                  const text = pipeline ? calloutDisplayText(callout, pipeline, gameId) : callout.text
-                  const speaker = characters.find((c) => c.id === callout.speakerCharacterId)?.name
-                  const tooltip = `${callout.kind}${speaker ? ` · ${speaker}` : ''}\n${callout.t.toFixed(2)}s–${calloutEnd(callout).toFixed(2)}s\n${text}${issues.length ? `\n${issues.map((i) => i.message).join('\n')}` : ''}`
-                  return (
-                    <div
-                      key={callout.id}
-                      onPointerDown={() => selectCallout(callout.id)}
-                      style={{
-                        position: 'absolute',
-                        left: `${left}%`,
-                        top: '288px',
-                        width: `${width}%`,
-                        height: '26px',
-                        background: selected ? '#E0F7FA' : hasError ? '#C44' : callout.kind === 'caption' ? '#FFF3B0' : '#80DEEA',
-                        border: selected ? '3px solid #FFF' : '2px solid #fff',
-                        borderRadius: callout.kind === 'thought' ? '13px' : '4px',
-                        cursor: 'ew-resize',
-                        boxSizing: 'border-box',
-                        zIndex: selected ? 11 : 5,
-                        overflow: 'hidden',
-                        fontSize: '0.65rem',
-                        color: '#1a1a1a',
-                        padding: '2px 4px',
-                        lineHeight: 1.1,
-                        whiteSpace: 'nowrap',
-                        textOverflow: 'ellipsis'
-                      }}
-                      title={tooltip}
-                    >
-                      {(speaker ? `${speaker}: ` : '') + text}
-                    </div>
                   )
                 })}
               </div>
@@ -6027,8 +5961,29 @@ export function StoryboardEditor() {
                 </div>
               )}
 
+              {selectedShot && pipeline && (
+                <CalloutList
+                  shot={selectedShot}
+                  callouts={callouts}
+                  selectedId={selectedCalloutId}
+                  previewIndex={calloutPreview !== null && calloutPreview < callouts.length ? calloutPreview : null}
+                  pipeline={pipeline}
+                  gameId={gameId}
+                  characterName={(id) => characters.find((c) => c.id === id)?.name}
+                  onSelect={selectCallout}
+                  onAdd={(after) => void handleAddCallout(after)}
+                  onMove={(id, to) => void handleMoveCallout(id, to)}
+                  onDelete={(id) => setConfirmDeleteCalloutId(id)}
+                  onPreviewStart={() => setCalloutPreview(callouts.length ? 0 : null)}
+                  onPreviewNext={advanceCalloutPreview}
+                  onPreviewReset={() => setCalloutPreview(callouts.length ? 0 : null)}
+                  onPreviewStop={() => setCalloutPreview(null)}
+                />
+              )}
               {selectedCallout && selectedShot && pipeline && (
                 <CalloutInspector
+                  position={callouts.findIndex((c) => c.id === selectedCallout.id)}
+                  total={callouts.length}
                   callout={selectedCallout}
                   shot={selectedShot}
                   pipeline={pipeline}
