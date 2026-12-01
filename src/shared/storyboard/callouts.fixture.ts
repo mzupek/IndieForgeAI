@@ -17,9 +17,9 @@ export function calloutTestPipeline(): AssetPipelineProject {
       { id: 'game-b', name: 'Game B', engine: 'unity', exportRoot: './exports', createdAt: now, updatedAt: now }
     ],
     characters: [
-      { id: 'char-guide', gameId: 'game-a', name: 'Guide', role: 'mentor', createdAt: now, updatedAt: now },
+      { id: 'char-guide', gameId: 'game-a', name: 'Guide', role: 'guide', createdAt: now, updatedAt: now },
       { id: 'char-hero', gameId: 'game-a', name: 'Hero', role: 'player', createdAt: now, updatedAt: now },
-      { id: 'char-other', gameId: 'game-b', name: 'Other', role: 'mentor', createdAt: now, updatedAt: now }
+      { id: 'char-other', gameId: 'game-b', name: 'Other', role: 'guide', createdAt: now, updatedAt: now }
     ] as any,
     poses: [],
     clips: [],
@@ -46,7 +46,7 @@ export function calloutTestPipeline(): AssetPipelineProject {
     npcs: [
       {
         id: 'npc-guide', gameId: 'game-a', key: 'guide', characterId: 'char-guide', displayName: 'Guide',
-        role: 'mentor', placements: [], schemaVersion: 1, createdAt: now, updatedAt: now
+        role: 'guide', placements: [], schemaVersion: 1, createdAt: now, updatedAt: now
       }
     ],
     dialogues: [
