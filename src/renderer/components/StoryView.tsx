@@ -10,7 +10,7 @@ import { plainErrorMessage } from '@shared/studio/formErrors'
 import { TRIGGER_KINDS } from '@shared/story/conditions'
 import { summarizeCondition, summarizeEffects } from '@shared/story/conditions'
 import { DialoguePanel, NpcPanel } from './NpcDialoguePanels'
-import { CirclesPanel, TokensPanel } from './StoryCanonPanels'
+import { CirclesPanel, ShardsPanel, TokensPanel } from './StoryCanonPanels'
 import type {
   AssetPipelineProject,
   Condition,
@@ -22,7 +22,7 @@ import type {
   TriggerKind
 } from '@shared/types/assetPipeline'
 
-type TabId = 'flags' | 'triggers' | 'npcs' | 'dialogue' | 'circles' | 'tokens'
+type TabId = 'flags' | 'triggers' | 'npcs' | 'dialogue' | 'circles' | 'tokens' | 'shards'
 type FormMode = 'idle' | 'new' | 'edit'
 
 function createdRecord<T extends { id: string; gameId: string }>(
@@ -71,7 +71,7 @@ export function StoryView() {
         <div>
           <h2>Story</h2>
           <p style={{ color: 'var(--muted)', fontSize: '0.9rem' }}>
-            {game.name} • flags, triggers, NPCs, dialogue, circles, and reveal tokens. Progress is flags
+            {game.name} • flags, triggers, NPCs, dialogue, circles, reveal tokens, and shards. Progress is flags
             earned through play.
           </p>
         </div>
@@ -92,7 +92,7 @@ export function StoryView() {
         </div>
       )}
       <div style={{ display: 'flex', gap: '0.5rem', borderBottom: '1px solid var(--border)', marginBottom: '1rem' }}>
-        {(['flags', 'triggers', 'npcs', 'dialogue', 'circles', 'tokens'] as TabId[]).map((id) => (
+        {(['flags', 'triggers', 'npcs', 'dialogue', 'circles', 'tokens', 'shards'] as TabId[]).map((id) => (
           <button
             key={id}
             type="button"
@@ -116,7 +116,9 @@ export function StoryView() {
                     ? 'Dialogue'
                     : id === 'circles'
                       ? 'Circles'
-                      : 'Tokens'}
+                      : id === 'tokens'
+                        ? 'Tokens'
+                        : 'Shards'}
           </button>
         ))}
       </div>
@@ -155,6 +157,15 @@ export function StoryView() {
       )}
       {tab === 'tokens' && (
         <TokensPanel
+          projectId={projectId}
+          gameId={gameId}
+          pipeline={pipeline}
+          busy={busy}
+          refreshAfter={refreshAfter}
+        />
+      )}
+      {tab === 'shards' && (
+        <ShardsPanel
           projectId={projectId}
           gameId={gameId}
           pipeline={pipeline}

@@ -70,8 +70,8 @@ function inputFromOptions(options: Record<string, unknown>): TriggerInput {
 function addWriteFlags(cmd: Command, requiredName: boolean): Command {
   if (requiredName) {
     cmd.requiredOption('--name <name>', 'Name')
-    cmd.requiredOption('--kind <kind>', 'onHotspot | onEnterRegion | onStageEnter | onEncounterWin | onEncounterLose | onDialogueEnd')
-    cmd.requiredOption('--source <id>', 'Source id or @key (hotspot, region, stage, encounter, or dialogue)')
+    cmd.requiredOption('--kind <kind>', 'onHotspot | onEnterRegion | onStageEnter | onEncounterWin | onEncounterLose | onDialogueEnd | onShardLockIn')
+    cmd.requiredOption('--source <id>', 'Source id or @key (hotspot, region, stage, encounter, dialogue, or shard set)')
   } else {
     cmd.option('--name <name>', 'Name')
     cmd.option('--kind <kind>', 'Trigger kind')

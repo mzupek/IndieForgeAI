@@ -248,6 +248,14 @@ import {
   updateRevealToken
 } from '../../core/storage/revealTokenService'
 import {
+  createShard,
+  createShardSet,
+  removeShard,
+  removeShardSet,
+  updateShard,
+  updateShardSet
+} from '../../core/storage/shardService'
+import {
   applyDesignerAssetPrompt,
   applyDesignerStyleGuide,
   clearDesignerChat,
@@ -1975,6 +1983,30 @@ export function registerIpcHandlers(): void {
   )
   ipcMain.handle(IPC_CHANNELS.REVEAL_TOKEN_REMOVE, async (_e, projectId: string, gameId: string, id: string) => {
     await removeRevealToken(gameId, id)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_CREATE, async (_e, projectId: string, gameId: string, input: any) => {
+    await createShard(gameId, input)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_UPDATE, async (_e, projectId: string, gameId: string, id: string, patch: any) => {
+    await updateShard(gameId, id, patch)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_REMOVE, async (_e, projectId: string, gameId: string, id: string) => {
+    await removeShard(gameId, id)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_SET_CREATE, async (_e, projectId: string, gameId: string, input: any) => {
+    await createShardSet(gameId, input)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_SET_UPDATE, async (_e, projectId: string, gameId: string, id: string, patch: any) => {
+    await updateShardSet(gameId, id, patch)
+    return await loadProject(projectId)
+  })
+  ipcMain.handle(IPC_CHANNELS.SHARD_SET_REMOVE, async (_e, projectId: string, gameId: string, id: string) => {
+    await removeShardSet(gameId, id)
     return await loadProject(projectId)
   })
 }

@@ -225,5 +225,11 @@ export const IPC_CHANNELS = {
   STORY_CIRCLE_REMOVE: 'storyCircle:remove',
   REVEAL_TOKEN_CREATE: 'revealToken:create',
   REVEAL_TOKEN_UPDATE: 'revealToken:update',
-  REVEAL_TOKEN_REMOVE: 'revealToken:remove'
+  REVEAL_TOKEN_REMOVE: 'revealToken:remove',
+  SHARD_CREATE: 'shard:create',
+  SHARD_UPDATE: 'shard:update',
+  SHARD_REMOVE: 'shard:remove',
+  SHARD_SET_CREATE: 'shardSet:create',
+  SHARD_SET_UPDATE: 'shardSet:update',
+  SHARD_SET_REMOVE: 'shardSet:remove'
 } as const

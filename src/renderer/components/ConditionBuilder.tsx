@@ -18,6 +18,7 @@ type EffectKind =
   | 'moveToRegion'
   | 'returnToWorldMap'
   | 'grantRevealToken'
+  | 'grantShard'
   | 'refillLife'
   | 'addHeartContainer'
 
@@ -51,6 +52,7 @@ function effectKind(e: Effect): EffectKind {
   if ('playScene' in e) return 'playScene'
   if ('moveToRegion' in e) return 'moveToRegion'
   if ('grantRevealToken' in e) return 'grantRevealToken'
+  if ('grantShard' in e) return 'grantShard'
   if ('refillLife' in e) return 'refillLife'
   if ('addHeartContainer' in e) return 'addHeartContainer'
   return 'returnToWorldMap'
@@ -66,6 +68,7 @@ function emptyEffect(kind: EffectKind): Effect {
   if (kind === 'playScene') return { playScene: { sceneId: '' } }
   if (kind === 'moveToRegion') return { moveToRegion: { regionId: '' } }
   if (kind === 'grantRevealToken') return { grantRevealToken: { tokenId: '' } }
+  if (kind === 'grantShard') return { grantShard: { shardId: '' } }
   if (kind === 'refillLife') return { refillLife: true }
   if (kind === 'addHeartContainer') return { addHeartContainer: { count: 1 } }
   return { returnToWorldMap: true }
@@ -298,6 +301,7 @@ export function EffectList({
   const regions = (pipeline.regions || []).filter((r) => r.gameId === gameId)
   const scenes = (pipeline.scenes || []).filter((s) => s.gameId === gameId)
   const tokens = (pipeline.revealTokens || []).filter((t) => t.gameId === gameId)
+  const shards = (pipeline.shards || []).filter((s) => s.gameId === gameId)
   const summary = summarizeEffects(pipeline, gameId, value)
 
   return (
@@ -327,6 +331,7 @@ export function EffectList({
                 <option value="moveToRegion">moveToRegion</option>
                 <option value="returnToWorldMap">returnToWorldMap</option>
                 <option value="grantRevealToken">grantRevealToken</option>
+                <option value="grantShard">grantShard</option>
                 <option value="refillLife">refillLife</option>
                 <option value="addHeartContainer">addHeartContainer</option>
               </select>
@@ -504,6 +509,25 @@ export function EffectList({
                   <option key={t.id} value={t.id}>
                     {t.title}
                     {t.key ? ` @${t.key}` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            {'grantShard' in effect && (
+              <select
+                value={effect.grantShard.shardId}
+                disabled={disabled}
+                onChange={(e) => {
+                  const copy = value.slice()
+                  copy[i] = { grantShard: { shardId: e.target.value } }
+                  onChange(copy)
+                }}
+              >
+                <option value="">Select shard</option>
+                {shards.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                    {s.key ? ` @${s.key}` : ''}
                   </option>
                 ))}
               </select>
