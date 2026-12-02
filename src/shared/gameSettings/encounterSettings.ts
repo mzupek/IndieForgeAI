@@ -4,6 +4,7 @@
 
 import type {
   AssetPipelineProject,
+  AssetSlotSpec,
   Encounter,
   Game,
   GameEncounterModule,
@@ -13,6 +14,7 @@ import type {
   ModuleParamSpec
 } from '../types/assetPipeline'
 import { assertCanRemoveParamSpec, normalizeParamSpecs } from './paramSpecs'
+import { defaultAssetSlotSpecs, normalizeAssetSlotSpecs } from './assetSlots'
 import { applyCommBoardModuleDefaults, lintCommBoardModule } from './commBoard'
 import { applyMemoryPadAttackKindDefaults, normalizeKindParamType } from './memoryPad'
 import { emptyGameSettings, DEFAULT_ENCOUNTER_TYPES } from '../studio/schema'
@@ -247,6 +249,7 @@ export function normalizeModule(input: {
   attackKinds?: ModuleAttackKind[]
   counterKinds?: ModuleCounterKind[]
   paramSpecs?: ModuleParamSpec[]
+  assetSlotSpecs?: AssetSlotSpec[]
 }): GameEncounterModule {
   const id = assertSettingsKey(input.id, 'Module')
   const label = assertLabel(input.label, 'Module')
@@ -279,6 +282,9 @@ export function normalizeModule(input: {
   if (counters) def.counterKinds = counters
   const specs = normalizeParamSpecs(input.paramSpecs, id)
   if (specs) def.paramSpecs = specs
+  // Asset slot template: the author's own, else a seeded default for the built-in hover module.
+  const slotSpecs = normalizeAssetSlotSpecs(input.assetSlotSpecs, id) ?? defaultAssetSlotSpecs(id)
+  if (slotSpecs) def.assetSlotSpecs = slotSpecs
   if (id === 'comm_board') {
     const next = applyCommBoardModuleDefaults(def)
     const issues = lintCommBoardModule(next)

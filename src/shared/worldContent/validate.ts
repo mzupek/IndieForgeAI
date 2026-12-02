@@ -29,6 +29,7 @@ import { assertRecordKey, isAliasRef, isUuid, normalizeRecordKey } from './keys'
 import { errorIssue, type ContentIssue, type NamedUser, warningIssue } from './issues'
 import { validateEncounterParamSpecs } from '../gameSettings/paramSpecs'
 import { lintCommBoardEncounter, lintHoverLockInRewards } from '../gameSettings/commBoard'
+import { lintEncounterAssetSlots } from '../gameSettings/assetSlots'
 import { validateEncounterLinks } from './encounterLinks'
 import {
   conditionNeverPasses,
@@ -701,6 +702,7 @@ export function validateEncounter(
 
   issues.push(...lintCommBoardEncounter(pipeline, encounter, path))
   issues.push(...lintHoverLockInRewards(pipeline, encounter, path))
+  issues.push(...lintEncounterAssetSlots(pipeline, encounter, path))
 
   return issues
 }

@@ -3,6 +3,7 @@
  * Shares gameSettingsService with the app UI.
  */
 
+import type { AssetSlotSpec } from '@shared/types/assetPipeline'
 import { Command } from 'commander'
 import { readFileSync } from 'fs'
 import {
@@ -106,6 +107,18 @@ async function showGameSettings(opts: CommonOpts): Promise<void> {
       )
     }
   })
+}
+
+function parseAssetSlotSpecsArg(raw: unknown): AssetSlotSpec[] | undefined {
+  if (raw === undefined) return undefined
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(String(raw))
+  } catch (err) {
+    throw new Error(`Invalid JSON for --asset-slot-specs: ${err instanceof Error ? err.message : String(err)}`)
+  }
+  if (!Array.isArray(parsed)) throw new Error('--asset-slot-specs must be a JSON array')
+  return parsed as AssetSlotSpec[]
 }
 
 export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Command, program: Command): void {
@@ -484,8 +497,9 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
             const attacks = (m.attackKinds || []).map((k) => k.key).join(',')
             const counters = (m.counterKinds || []).map((k) => k.key).join(',')
             const params = (m.paramSpecs || []).map((s) => s.key).join(',')
+            const slotCount = (m.assetSlotSpecs || []).length
             console.log(
-              `  ${m.id}  ${m.label}  types=${m.typeIds.join(',')}${wins ? `  win=${wins}` : ''}${attacks ? `  attack=${attacks}` : ''}${counters ? `  counter=${counters}` : ''}${params ? `  params=${params}` : ''}`
+              `  ${m.id}  ${m.label}  types=${m.typeIds.join(',')}${wins ? `  win=${wins}` : ''}${attacks ? `  attack=${attacks}` : ''}${counters ? `  counter=${counters}` : ''}${params ? `  params=${params}` : ''}${slotCount ? `  slots=${slotCount}` : ''}`
             )
           }
         })
@@ -503,6 +517,7 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
     .requiredOption('--type-ids <ids>', 'Comma-separated type ids this module supports')
     .option('--star-kinds <kinds>', 'Comma-separated star kinds (optional; omit = any)')
     .option('--win-conditions <kinds>', 'Comma-separated win condition kinds (optional)')
+    .option('--asset-slot-specs <json>', 'JSON array of asset slot specs (omit = seeded template where the module has one)')
     .option('--dry-run', 'Validate without writing')
     .action(async (options, cmd) => {
       const opts = { ...program.opts(), ...collectOpts(cmd, options) }
@@ -525,7 +540,14 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
           : undefined
         const def = await addEncounterModule(
           opts.game!,
-          { id: String(options.id), label: String(options.label), typeIds, starKinds, winConditions },
+          {
+            id: String(options.id),
+            label: String(options.label),
+            typeIds,
+            starKinds,
+            winConditions,
+            assetSlotSpecs: parseAssetSlotSpecsArg(options.assetSlotSpecs)
+          },
           { dataDirOverride: dir(opts), dryRun: Boolean(opts.dryRun) }
         )
         printOrJson({ module: def, dryRun: Boolean(opts.dryRun) }, opts, () => {
@@ -546,13 +568,20 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
     .option('--type-ids <ids>', 'Comma-separated type ids')
     .option('--star-kinds <kinds>', 'Comma-separated star kinds (empty string clears the list)')
     .option('--win-conditions <kinds>', 'Comma-separated win condition kinds (empty string clears)')
+    .option('--asset-slot-specs <json>', 'JSON array of asset slot specs (replaces the list; [] = no slots)')
     .option('--dry-run', 'Validate without writing')
     .action(async (moduleId, options, cmd) => {
       const opts = { ...program.opts(), ...collectOpts(cmd, options) }
       try {
         const id = String(moduleId || options.id || '').trim()
         if (!id) throw new Error('Module id is required')
-        const patch: { label?: string; typeIds?: string[]; starKinds?: string[]; winConditions?: string[] } = {}
+        const patch: {
+          label?: string
+          typeIds?: string[]
+          starKinds?: string[]
+          winConditions?: string[]
+          assetSlotSpecs?: AssetSlotSpec[]
+        } = {}
         if (options.label !== undefined) patch.label = String(options.label)
         if (options.typeIds !== undefined) {
           patch.typeIds = String(options.typeIds)
@@ -572,6 +601,7 @@ export function registerGameSettingsCommands(gamesCmd: Command, characterCmd: Co
             .map((s: string) => s.trim())
             .filter(Boolean)
         }
+        if (options.assetSlotSpecs !== undefined) patch.assetSlotSpecs = parseAssetSlotSpecsArg(options.assetSlotSpecs)
         const def = await updateEncounterModule(opts.game!, id, patch, {
           dataDirOverride: dir(opts),
           dryRun: Boolean(opts.dryRun)

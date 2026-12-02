@@ -10,12 +10,14 @@ import {
   addWorldMapPath,
   applyContent,
   applyTypedRecords,
+  clearEncounterSlot,
   createEncounter,
   createRegion,
   createStage,
   createWorld,
   exportContent,
   listEncounters,
+  listEncounterSlots,
   listRegions,
   listStages,
   listWorlds,
@@ -30,6 +32,7 @@ import {
   removeWorldMapPath,
   reorderStages,
   reorderWorlds,
+  setEncounterSlot,
   setWorldMap,
   showEncounter,
   showRegion,
@@ -445,6 +448,8 @@ export function registerWorldContentCommands(program: Command): void {
         .option('--play-mode <key>', 'playModes key (empty to clear)')
         .option('--phases <json>', 'EncounterPhase JSON array (empty to clear)')
   })
+
+  registerEncounterSlotCommands(encounterCmd, program)
 
   const regionCmd = program.command('region').description('Manage regions (1c)')
   registerCrud(regionCmd, 'region', program, {
@@ -955,6 +960,153 @@ function registerWorldMapCommands(worldCmd: Command, program: Command): void {
         })
         printOrJson({ ...result, dryRun: Boolean(opts.dryRun) }, opts, () => {
           console.log(`${opts.dryRun ? 'Would remove' : 'Removed'} path ${result.removed}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+}
+
+function describeBinding(binding: unknown): string {
+  if (binding === undefined) return '(empty)'
+  if (Array.isArray(binding)) {
+    return binding
+      .map((item: { visualAssetId: string; iconVisualAssetId?: string; parallax?: number }, i) => {
+        const bits = [`${i}:${item.visualAssetId}`]
+        if (item.iconVisualAssetId) bits.push(`icon=${item.iconVisualAssetId}`)
+        if (item.parallax !== undefined) bits.push(`parallax=${item.parallax}`)
+        return bits.join(' ')
+      })
+      .join(' | ')
+  }
+  const b = binding as { visualAssetId?: string; stateIds?: string[]; audioAssetId?: string; characterId?: string; poses?: Record<string, string> }
+  if (b.visualAssetId) return `${b.visualAssetId}${b.stateIds?.length ? ` states=${b.stateIds.join(',')}` : ''}`
+  if (b.audioAssetId) return b.audioAssetId
+  if (b.characterId) {
+    const poses = Object.entries(b.poses || {}).map(([role, slot]) => `${role}=${slot}`).join(',')
+    return `${b.characterId}${poses ? ` poses ${poses}` : ''}`
+  }
+  return JSON.stringify(binding)
+}
+
+function parsePoseMap(raw: unknown): Record<string, string> | undefined {
+  if (raw === undefined || raw === '') return undefined
+  const out: Record<string, string> = {}
+  for (const part of String(raw).split(',')) {
+    const t = part.trim()
+    if (!t) continue
+    const eq = t.indexOf('=')
+    if (eq <= 0 || eq === t.length - 1) throw new Error(`--pose expects role=poseSlot pairs, got '${t}'`)
+    out[t.slice(0, eq).trim()] = t.slice(eq + 1).trim()
+  }
+  return out
+}
+
+function parseIndexArg(raw: unknown): number | undefined {
+  if (raw === undefined) return undefined
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 0) throw new Error(`--index must be a whole number 0 or more, got '${raw}'`)
+  return n
+}
+
+function registerEncounterSlotCommands(encounterCmd: Command, program: Command): void {
+  const slotCmd = encounterCmd
+    .command('slot')
+    .description('Bind game art and audio to an encounter\'s asset slots (slots come from the module template)')
+
+  slotCmd
+    .command('list')
+    .description('List every slot of an encounter with its binding and fallback')
+    .argument('<encounter>', 'Encounter uuid or @key')
+    .requiredOption('--game <id>', 'Game ID')
+    .action(async (encounterArg, options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const listing = await listEncounterSlots(opts.game!, String(encounterArg), dir(opts))
+        printOrJson(listing, opts, () => {
+          console.log(`Encounter ${listing.encounterKey || listing.encounterId} (module ${listing.moduleId || 'none'})`)
+          if (listing.slots.length === 0) console.log('  (this module defines no asset slots)')
+          for (const row of listing.slots) {
+            const fb = row.empty && row.fallback?.detail ? `  [fallback: ${row.fallback.detail}${row.fallback.ok === false ? ', not enough' : ''}]` : ''
+            console.log(`  ${row.spec.key}  (${row.spec.bind})  ${describeBinding(row.binding)}${fb}`)
+          }
+          for (const w of listing.warnings) console.log(`warning: ${w.message}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+
+  slotCmd
+    .command('set')
+    .description('Bind a slot (array slots add an item; use --index/--replace to place or swap one)')
+    .argument('<encounter>', 'Encounter uuid or @key')
+    .requiredOption('--game <id>', 'Game ID')
+    .requiredOption('--slot <key>', 'Slot key from the module template')
+    .option('--asset <ref>', 'visual / array: visual asset id, @key or name')
+    .option('--states <list>', 'visual: comma-separated state ids or names of that asset')
+    .option('--audio <ref>', 'audio: audio asset id or name')
+    .option('--character <ref>', 'character: character id, @key or name')
+    .option('--pose <pairs>', 'character: role=poseSlot,... (e.g. ride=ride,leanLeft=lean_left)')
+    .option('--icon <ref>', 'array item: icon visual asset (where the slot takes one)')
+    .option('--parallax <n>', 'array item: 0..1 (where the slot takes parallax)')
+    .option('--index <n>', 'array: insert at this position (default append)')
+    .option('--replace', 'array: replace the item at --index')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (encounterArg, options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const states = parseIdList(options.states)
+        const result = await setEncounterSlot(
+          opts.game!,
+          String(encounterArg),
+          String(options.slot),
+          {
+            asset: options.asset !== undefined ? String(options.asset) : undefined,
+            states,
+            audio: options.audio !== undefined ? String(options.audio) : undefined,
+            character: options.character !== undefined ? String(options.character) : undefined,
+            poses: parsePoseMap(options.pose),
+            icon: options.icon !== undefined ? String(options.icon) : undefined,
+            parallax: options.parallax
+          },
+          {
+            dataDirOverride: dir(opts),
+            dryRun: Boolean(opts.dryRun),
+            index: parseIndexArg(options.index),
+            replace: Boolean(options.replace)
+          }
+        )
+        printOrJson({ ...result, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would set' : 'Set'} ${options.slot}: ${describeBinding(result.record.assetSlots?.[String(options.slot)])}`)
+          for (const w of result.warnings) console.log(`warning: ${w.message}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+
+  slotCmd
+    .command('clear')
+    .description('Clear a slot (array slots: --index removes one item)')
+    .argument('<encounter>', 'Encounter uuid or @key')
+    .requiredOption('--game <id>', 'Game ID')
+    .requiredOption('--slot <key>', 'Slot key')
+    .option('--index <n>', 'array: remove only the item at this position')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (encounterArg, options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const result = await clearEncounterSlot(opts.game!, String(encounterArg), String(options.slot), {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun),
+          index: parseIndexArg(options.index)
+        })
+        printOrJson({ ...result, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(result.cleared ? `${opts.dryRun ? 'Would clear' : 'Cleared'} ${options.slot}` : `${options.slot} was already empty`)
         })
       } catch (err) {
         outputError(err, opts)

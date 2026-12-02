@@ -195,9 +195,12 @@ Optional top-level `shards`, `shardSets`, and `noiseProfiles` arrays, plus optio
 - **GamePower:** `key`, `name`, `chargesPerEncounter` (>= 1), optional `behavior` (`echo_replay` or a game-authored extension), auto flag `power_<key>`.
 - **NoiseProfile:** `key`, `stages[]` (`index`, `audioId` of `kind: noise`, optional `loop`), `progressesOn` (`round` | `miss` | `lock` | `encounter`). Referenced from `worlds[].noiseProfileId` and `encounters[].noiseProfileId`.
 - **Play modes / continues:** `settings.playModes` (`adventure` default, `classic`). `playerLife.continuePolicy` maps mode → `unlimited` | `gameOver`. Encounters may set `playModeKey` and `continueReset: worldStart`. Worlds and stages may set `entrySceneId`.
-- **Encounter extras:** `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases[]` (phase `moduleId`, optional `padSource: unlockedShards`), `noiseProfileId`.
+- **Encounter extras:** `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases[]` (phase `moduleId`, optional `padSource: unlockedShards`), `noiseProfileId`, `assetSlots` (slotKey -> id binding; see below).
 - **Effects:** `grantShard`, `addPad`, `unlockPower`, `addPowerCharges`. Trigger kind `onShardLockIn`.
 - **Theme slots:** optional `ThemeSlot.key` (for example `wrist_comm_hud`, `continue_screen`).
 - `content apply` / `content export` round-trip these fields. **`contentSchemaVersion` stays 1**. Export **manifest v3.1** (`schemaMinor: 1`) includes the collections; `--manifest-version 2` omits them.
 - CLI: `forge shard`, `forge shard-set`, `forge game settings comm-board`, `forge power`, `forge noise-profile`, `forge game settings play-modes`, encounter `--phases`. See `CLI.md` and `docs/SHARDS_COMM_AUTHORING.md`.
 
+## Encounter asset slots (additive, no migrate)
+
+`Game.settings.modules[].assetSlotSpecs` (optional) is a module's slot template: `{ key, label, bind: visual | audio | character | array, states?, poses?, minCount?, required?, fallback?, audioKind?, icon?, iconSize?, parallax? }`. A module without the field uses the seeded default for its id (the hover test module has one); an explicit empty list means no slots. `Encounter.assetSlots` (optional) maps slot key to an id binding: `{visualAssetId, stateIds?}`, `{audioAssetId}`, `{characterId, poses}` or `[{visualAssetId, iconVisualAssetId?, parallax?}]`. Ids only, images and audio only (no mesh or file-kind field on `VisualAsset`). Empty or missing slots are warnings, never errors. Neither field is part of `contentHash`; `schemaVersion` and the export `schemaMinor` are unchanged. Assets, asset states, audio and characters that a slot binds cannot be deleted. See EXPORT.md "Encounter asset slots" and CLI.md "Encounter asset slots".

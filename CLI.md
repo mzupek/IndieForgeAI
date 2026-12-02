@@ -527,6 +527,26 @@ List wraps `{ "paramSpecs": [ ... ] }`. Add / remove wrap `{ "module": { ... }, 
 
 ---
 
+### Encounter asset slots (art and audio per encounter)
+
+A module can carry an **asset slot template** (`settings.modules[].assetSlotSpecs`): a list of named slots, each bound to one kind of asset. An encounter then binds game library assets to those slots in `encounter.assetSlots` (ids only, never paths). Everything is 2D: images (`visual` / `array`), audio (`audio`) and a character with game pose slots (`character`). The hover test module is seeded with a ready-made template (road, backdrop layers, rider, shard symbols, obstacles, buttons, hearts, pad face, comm frame, SFX and music slots); other modules start with no slots and can be given one with `--asset-slot-specs`. Empty slots never block export: they are one warning per encounter.
+
+```bash
+forge encounter slot list <encounter> --game <id> [--json]     # every template slot, its binding, its fallback
+forge encounter slot set <encounter> --game <id> --slot <key> \
+    [--asset <ref> [--states normal,pressed]] [--audio <ref>] \
+    [--character <ref> --pose ride=ride,leanLeft=lean_left] \
+    [--icon <ref>] [--parallax <0..1>] [--index <n> [--replace]] [--dry-run] [--json]
+forge encounter slot clear <encounter> --game <id> --slot <key> [--index <n>] [--dry-run] [--json]
+forge game module update <moduleId> --game <id> --asset-slot-specs '<json array>'   # replace the template
+```
+
+`<encounter>` is a uuid or `@key`. `--asset`, `--audio`, `--character` and `--icon` take an id, `@key`, key or exact name; they are stored as ids. State names in `--states` resolve to the asset's own state ids. Array slots (`backdrop`, `shardSymbols`) append by default; `--index n` inserts at that position (past the end appends) and `--index n --replace` swaps that item. For a `backdrop` item `--parallax` is required (0 = fixed, 1 = moves with the road) and the list order is the back-to-front draw order. `clear --slot <array>` empties the whole slot, `--index n` removes one item.
+
+Errors (nothing written): unknown slot, an asset, audio or character from another game, an unknown state or pose slot, a missing or out-of-range `--parallax`, the wrong flag for the slot kind. Warnings (written, shown): audio of the wrong kind, a visual missing a state the slot expects, an icon that is not 256x256, fewer array items than `minCount`. Bound assets, states and characters cannot be deleted while a slot uses them, and `module update --asset-slot-specs` refuses to drop a slot key an encounter still binds. `--json` on `set` prints `{ "record", "slot", "warnings", "dryRun" }`; on `list`, `{ "encounterId", "encounterKey", "moduleId", "slots": [{ "spec", "binding"?, "empty", "fallback"? }], "warnings" }`. Export shape: see EXPORT.md, "Encounter asset slots".
+
+---
+
 ### Story flags, conditions, and triggers (Step 3)
 
 Per-game story flags and reusable condition / effect objects. Old `unlockAfter`, `clearedBy`, and `hotspot.encounterId` keep working as shorthand. When both `unlockAfter` and `unlockCondition` are set, both must pass. `hotspot.encounterId` still behaves like a `startEncounter` trigger. Progress is flags earned through play. Gameplay life and hearts (playerLife, refillLife, addHeartContainer) are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money. No game names are hardcoded. **`contentSchemaVersion` stays 1**. No migrate.

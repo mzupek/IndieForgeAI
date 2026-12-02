@@ -124,7 +124,18 @@
         },
         "modules": {
           "type": "array",
-          "description": "May include stamped attackKinds on memory_pad"
+          "description": "May include stamped attackKinds on memory_pad, and assetSlotSpecs (the effective slot template; seeded for the hover module).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "assetSlotSpecs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/AssetSlotSpec"
+                }
+              }
+            }
+          }
         },
         "playerLife": {
           "type": "object",
@@ -277,7 +288,19 @@
       "type": "array"
     },
     "encounters": {
-      "type": "array"
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "assetSlots": {
+            "type": "object",
+            "description": "slotKey -> binding by id. Keys sorted; empty slots omitted; omitted entirely when nothing is bound. Not hashed.",
+            "additionalProperties": {
+              "$ref": "#/definitions/EncounterAssetSlot"
+            }
+          }
+        }
+      }
     },
     "enemies": {
       "type": "array"
@@ -335,6 +358,163 @@
     "themeSlots": {
       "type": "array",
       "description": "Always emitted in 3.1, possibly empty. Optional key (wrist_comm_hud, continue_screen)."
+    }
+  },
+  "definitions": {
+    "AssetSlotSpec": {
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "bind"
+      ],
+      "additionalProperties": false,
+      "description": "One slot of a module's asset slot template (settings.modules[].assetSlotSpecs). Additive in 3.1; not hashed.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9_]*$",
+          "description": "Slot key; the key used in encounters[].assetSlots."
+        },
+        "label": {
+          "type": "string"
+        },
+        "bind": {
+          "enum": [
+            "visual",
+            "audio",
+            "character",
+            "array"
+          ]
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "visual: state names the runtime expects (matched by AssetState.name)."
+        },
+        "poses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "character: role names the runtime expects in assetSlots[key].poses."
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "array: items expected; fewer is a warning."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "false = optional; an empty optional slot never warns. Default true."
+        },
+        "fallback": {
+          "type": "string",
+          "description": "'shards' (array: shards[].symbolAssetId) or 'themeSlot:<key>' (visual). The runtime uses the fallback when the slot is empty."
+        },
+        "audioKind": {
+          "enum": [
+            "music",
+            "sfx"
+          ],
+          "description": "audio: expected AudioAsset.kind; a mismatch is a warning."
+        },
+        "icon": {
+          "type": "boolean",
+          "description": "array: items may carry iconVisualAssetId."
+        },
+        "iconSize": {
+          "type": "integer",
+          "description": "array: expected square icon size in px (default 256); another size is a warning."
+        },
+        "parallax": {
+          "type": "boolean",
+          "description": "array: items carry parallax 0..1 and the index is the back-to-front draw order."
+        }
+      }
+    },
+    "EncounterAssetSlot": {
+      "description": "Binding for one slot, by id only (no paths). Resolve ids against visualAssets, audioAssets, characters and visualAssets[].states.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "visualAssetId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "visualAssetId": {
+              "type": "string"
+            },
+            "stateIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "visualAssets[].states[].id of that asset"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "audioAssetId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "audioAssetId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "characterId",
+            "poses"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "characterId": {
+              "type": "string"
+            },
+            "poses": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "spec role -> pose slot key of that character (poses[].slot)"
+            }
+          }
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "description": "Array order is meaningful (draw order back to front where the spec has parallax).",
+          "items": {
+            "type": "object",
+            "required": [
+              "visualAssetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "visualAssetId": {
+                "type": "string"
+              },
+              "iconVisualAssetId": {
+                "type": "string"
+              },
+              "parallax": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

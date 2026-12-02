@@ -127,6 +127,7 @@ import {
 import { findNoiseProfile } from '../gameSettings/commCampaign'
 
 import { ensureGameSettings, normalizeModule } from '../gameSettings/encounterSettings'
+import { encounterSlotSpecs, parseAssetSlots } from '../gameSettings/assetSlots'
 import { applyDefinitionMergePatch } from '../gameDefinition/definitionPatch'
 
 export interface ContentBundle {
@@ -1764,6 +1765,13 @@ export function applyContentBundle(
     } else if (existing?.phases) {
       known.phases = existing.phases
     }
+    if (p.input.assetSlots !== undefined) {
+      const specs = encounterSlotSpecs(pipeline, { gameId, moduleId: known.moduleId || existing?.moduleId || '' })
+      const parsed = parseAssetSlots(specs, p.input.assetSlots, `${path}.assetSlots`, issues)
+      if (parsed) known.assetSlots = parsed
+    } else if (existing?.assetSlots) {
+      known.assetSlots = existing.assetSlots
+    }
 
     const rec = overlayRecord(existing, known)
     if (p.input.enemies !== undefined && !known.enemies?.length) delete rec.enemies
@@ -1777,6 +1785,7 @@ export function applyContentBundle(
     if (p.input.continueReset !== undefined && !known.continueReset) delete rec.continueReset
     if (p.input.playModeKey !== undefined && !known.playModeKey) delete rec.playModeKey
     if (p.input.phases !== undefined && !known.phases?.length) delete rec.phases
+    if (p.input.assetSlots !== undefined && !known.assetSlots) delete rec.assetSlots
     nextEncounters.push(rec)
   }
   for (const e of nextEncounters) {

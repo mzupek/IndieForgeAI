@@ -8,6 +8,7 @@ import { join } from 'path'
 import type {
   AssetPipelineProject,
   Encounter,
+  EncounterAssetSlot,
   EncounterEnemyLink,
   EncounterStar,
   AttackTable,
@@ -52,6 +53,17 @@ import {
 } from '@shared/worldContent/apply'
 import { resolveSceneId, resolveTuningProfileId } from '@shared/worldContent/validate'
 import { resolveEncounterEnemyLinks } from '@shared/worldContent/encounterLinks'
+import {
+  buildSlotBinding,
+  describeEncounterSlots,
+  encounterSlotSpecs,
+  findSlotSpec,
+  lintEncounterAssetSlots,
+  parseAssetSlots,
+  type AssetSlotRow,
+  type SlotBindingInput
+} from '@shared/gameSettings/assetSlots'
+import type { AssetSlotSpec } from '@shared/types/assetPipeline'
 import { resolveDifficultyRef } from '@shared/difficulty/validate'
 import { matchesCanonFilter } from '@shared/story/canon'
 
@@ -243,6 +255,8 @@ export interface EncounterInput {
   continueReset?: import('@shared/types/assetPipeline').ContinueReset | null
   playModeKey?: string | null
   phases?: import('@shared/types/assetPipeline').EncounterPhase[] | null
+  /** Replaces the whole slot map (ids only). null or {} clears it. */
+  assetSlots?: Record<string, EncounterAssetSlot> | null
 }
 
 export interface RegionInput {
@@ -683,6 +697,12 @@ export async function createEncounter(
     if (input.continueReset) encounter.continueReset = input.continueReset
     if (input.playModeKey) encounter.playModeKey = input.playModeKey
     if (input.phases && input.phases.length) encounter.phases = input.phases
+    if (input.assetSlots) {
+      const slotIssues: ContentIssue[] = []
+      const parsed = parseAssetSlots(encounterSlotSpecs(pipeline, encounter), input.assetSlots, 'assetSlots', slotIssues)
+      throwIssues(slotIssues)
+      if (parsed) encounter.assetSlots = parsed
+    }
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)
     const issues = [...refIssues, ...validateEncounter(pipeline, encounter)]
     throwIssues(issues)
@@ -771,6 +791,13 @@ export async function updateEncounter(
       if (patch.phases && patch.phases.length) encounter.phases = patch.phases
       else delete encounter.phases
     }
+    if (patch.assetSlots !== undefined) {
+      const slotIssues: ContentIssue[] = []
+      const parsed = parseAssetSlots(encounterSlotSpecs(pipeline, encounter), patch.assetSlots, 'assetSlots', slotIssues)
+      throwIssues(slotIssues)
+      if (parsed) encounter.assetSlots = parsed
+      else delete encounter.assetSlots
+    }
     encounter.updatedAt = nowIso()
     const refIssues = resolveEncounterRefs(pipeline, gameId, encounter)
     const issues = [...refIssues, ...validateEncounter(pipeline, encounter)]
@@ -779,6 +806,129 @@ export async function updateEncounter(
     return encounter
   })
   return { record: value, warnings }
+}
+
+export interface EncounterSlotListing {
+  encounterId: string
+  encounterKey?: string
+  moduleId: string
+  slots: AssetSlotRow[]
+  warnings: ContentIssue[]
+}
+
+/** Read-only: the module's slot template with this encounter's bindings and fallback status. */
+export async function listEncounterSlots(
+  gameId: string,
+  idOrKey: string,
+  dataDirOverride?: string
+): Promise<EncounterSlotListing> {
+  const pipeline = await getAssetPipeline(dataDirOverride)
+  requireGame(pipeline, gameId)
+  const encounter = requireIdOrKey(pipeline.encounters || [], idOrKey, gameId, 'Encounter')
+  return {
+    encounterId: encounter.id,
+    encounterKey: encounter.key,
+    moduleId: encounter.moduleId,
+    slots: describeEncounterSlots(pipeline, encounter),
+    warnings: lintEncounterAssetSlots(pipeline, encounter, 'encounter', { includeEmpty: true }).filter(
+      (i) => i.level === 'warning'
+    )
+  }
+}
+
+export interface SetEncounterSlotOptions extends WriteOptions {
+  /** Array slots: insert at this 0-based position (default append). */
+  index?: number
+  /** Array slots: replace the item at `index` instead of inserting. */
+  replace?: boolean
+}
+
+function requireSlotSpec(pipeline: AssetPipelineProject, encounter: Encounter, slotKey: string): AssetSlotSpec {
+  const specs = encounterSlotSpecs(pipeline, encounter)
+  const spec = findSlotSpec(specs, slotKey)
+  if (!spec) {
+    throw new Error(
+      `Unknown asset slot '${slotKey}' for module '${encounter.moduleId}'. Slots: ${specs.map((s) => s.key).join(', ') || '(none)'}`
+    )
+  }
+  return spec
+}
+
+/** Bind one slot (or add/replace one array item). Refs may be ids, @keys or names; stored as ids. */
+export async function setEncounterSlot(
+  gameId: string,
+  idOrKey: string,
+  slotKey: string,
+  input: SlotBindingInput,
+  options?: SetEncounterSlotOptions
+): Promise<{ record: Encounter; slot: EncounterAssetSlot; warnings: ContentIssue[] }> {
+  let warnings: ContentIssue[] = []
+  const { value } = await mutatePipeline(options, (pipeline) => {
+    requireGame(pipeline, gameId)
+    const encounter = requireIdOrKey(pipeline.encounters || [], idOrKey, gameId, 'Encounter')
+    const spec = requireSlotSpec(pipeline, encounter, slotKey)
+    const binding = buildSlotBinding(pipeline, gameId, spec, input)
+    const slots = { ...(encounter.assetSlots || {}) }
+    if (spec.bind === 'array') {
+      const list = [...((slots[slotKey] as import('@shared/types/assetPipeline').EncounterArraySlotItem[] | undefined) || [])]
+      const item = binding as import('@shared/types/assetPipeline').EncounterArraySlotItem
+      const at = options?.index === undefined ? list.length : Math.max(0, Math.min(options.index, list.length))
+      if (options?.replace) {
+        if (options.index === undefined || options.index >= list.length) {
+          throw new Error(`--replace needs an existing --index (0..${Math.max(0, list.length - 1)})`)
+        }
+        list[at] = item
+      } else {
+        list.splice(at, 0, item)
+      }
+      slots[slotKey] = list
+    } else {
+      slots[slotKey] = binding
+    }
+    encounter.assetSlots = slots
+    encounter.updatedAt = nowIso()
+    const issues = lintEncounterAssetSlots(pipeline, encounter, 'encounter')
+    throwIssues(issues)
+    warnings = warningsOf(issues)
+    return { encounter, slot: slots[slotKey]! }
+  })
+  return { record: value.encounter, slot: value.slot, warnings }
+}
+
+/** Clear one slot, or one array item when `index` is given. Never errors on an already-empty slot. */
+export async function clearEncounterSlot(
+  gameId: string,
+  idOrKey: string,
+  slotKey: string,
+  options?: WriteOptions & { index?: number }
+): Promise<{ record: Encounter; cleared: boolean }> {
+  let cleared = false
+  const { value } = await mutatePipeline(options, (pipeline) => {
+    requireGame(pipeline, gameId)
+    const encounter = requireIdOrKey(pipeline.encounters || [], idOrKey, gameId, 'Encounter')
+    const spec = requireSlotSpec(pipeline, encounter, slotKey)
+    const slots = { ...(encounter.assetSlots || {}) }
+    const current = slots[slotKey]
+    if (current !== undefined) {
+      if (options?.index !== undefined) {
+        if (spec.bind !== 'array' || !Array.isArray(current)) throw new Error(`--index only applies to array slots`)
+        if (options.index < 0 || options.index >= current.length) {
+          throw new Error(`No item at index ${options.index} (slot has ${current.length})`)
+        }
+        const next = current.filter((_, i) => i !== options.index)
+        if (next.length) slots[slotKey] = next
+        else delete slots[slotKey]
+      } else {
+        delete slots[slotKey]
+      }
+      cleared = true
+    }
+    if (Object.keys(slots).length) encounter.assetSlots = slots
+    else delete encounter.assetSlots
+    if (cleared) encounter.updatedAt = nowIso()
+    return encounter
+  })
+  return { record: value, cleared }
 }
 
 export async function removeEncounter(

@@ -201,7 +201,76 @@ export interface GameEncounterModule {
   counterKinds?: ModuleCounterKind[]
   /** 2d: expected tuning params for this module. Optional; default empty. */
   paramSpecs?: ModuleParamSpec[]
+  /**
+   * Named art/audio slots an encounter of this module can bind (data, not code).
+   * Missing means the built-in default template for the module id, if any.
+   */
+  assetSlotSpecs?: AssetSlotSpec[]
 }
+
+export type AssetSlotBind = 'visual' | 'audio' | 'character' | 'array'
+
+/**
+ * One named slot on an encounter module. All 2D: visual slots take a VisualAsset
+ * image (optionally named states), audio slots an AudioAsset, character slots a
+ * Character plus pose slots, array slots an ordered list of visual assets.
+ */
+export interface AssetSlotSpec {
+  /** Slot key (letters, digits, underscore; starts with a lowercase letter). Unique per module. */
+  key: string
+  label: string
+  bind: AssetSlotBind
+  /** visual / array: expected state names (e.g. normal, pressed). Warning if the asset lacks one. */
+  states?: string[]
+  /** character: expected role names; the binding maps each role to a pose slot key. */
+  poses?: string[]
+  /** array: fewer than this many items is a warning. */
+  minCount?: number
+  /** Empty slot is a warning when true (default true). false = silent optional slot. */
+  required?: boolean
+  /**
+   * Where the runtime looks when the encounter leaves the slot empty:
+   * `shards` (shards[].symbolAssetId) or `themeSlot:<key>`.
+   */
+  fallback?: string
+  /** audio: music or sfx. A different AudioAsset.kind is a warning. */
+  audioKind?: 'music' | 'sfx'
+  /** array: items may carry iconVisualAssetId (warning if it is not iconSize square). */
+  icon?: boolean
+  /** Icon edge in pixels. Default 256. */
+  iconSize?: number
+  /** array: items carry parallax 0..1. Array index is draw order, back to front. */
+  parallax?: boolean
+}
+
+export interface EncounterVisualSlot {
+  visualAssetId: string
+  /** AssetState ids owned by that visual asset. */
+  stateIds?: string[]
+}
+
+export interface EncounterAudioSlot {
+  audioAssetId: string
+}
+
+export interface EncounterCharacterSlot {
+  characterId: string
+  /** role (from the spec) -> pose slot key of that character */
+  poses: Record<string, string>
+}
+
+export interface EncounterArraySlotItem {
+  visualAssetId: string
+  iconVisualAssetId?: string
+  /** 0..1; only for specs with parallax. 0 = fixed, 1 = moves with the road. */
+  parallax?: number
+}
+
+export type EncounterAssetSlot =
+  | EncounterVisualSlot
+  | EncounterAudioSlot
+  | EncounterCharacterSlot
+  | EncounterArraySlotItem[]
 
 export type HeartsDisplay = 'whole' | 'half'
 
@@ -1341,6 +1410,8 @@ export interface Encounter {
   playModeKey?: string
   /** Additive phases (e.g. Gate open then comm_board hack). */
   phases?: EncounterPhase[]
+  /** Slot key (from the module's assetSlotSpecs) -> id bindings. No file paths. Empty slots are omitted. */
+  assetSlots?: Record<string, EncounterAssetSlot>
   schemaVersion: number
   createdAt: string
   updatedAt: string

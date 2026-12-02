@@ -3,6 +3,7 @@
  * Shared by storage, CLI, IPC, and the renderer (no Node APIs).
  */
 
+import { collectEncounterSlotUsers } from '../gameSettings/assetSlotUsage'
 import type {
   AssetPipelineProject,
   AssetState,
@@ -356,6 +357,7 @@ export function collectAssetLayerUsage(
       }
     }
   }
+  for (const user of collectEncounterSlotUsers(pipeline, 'visual', assetId)) labels.push(`encounter ${user.name}`)
   return { layerIds, shotIds, labels }
 }
 
@@ -385,6 +387,7 @@ export function collectAssetStateLayerUsage(
       }
     }
   }
+  for (const user of collectEncounterSlotUsers(pipeline, 'state', stateId)) labels.push(`encounter ${user.name}`)
   return { layerIds, shotIds, labels }
 }
 

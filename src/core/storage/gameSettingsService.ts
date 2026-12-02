@@ -43,6 +43,7 @@ import {
   normalizeEncounterType,
   normalizeModule
 } from '@shared/gameSettings/encounterSettings'
+import { effectiveAssetSlotSpecs } from '@shared/gameSettings/assetSlots'
 import { assertCanRemoveParamSpec, normalizeParamSpec } from '@shared/gameSettings/paramSpecs'
 import {
   defaultPlayerLife,
@@ -53,6 +54,7 @@ import {
 import type { PlayerLifeSettings } from '@shared/types/assetPipeline'
 import { formatInUseError } from '@shared/worldContent/issues'
 import type {
+  AssetSlotSpec,
   GameEncounterModule,
   ModuleAttackKind,
   ModuleCounterKind,
@@ -449,6 +451,16 @@ export async function removeEncounterType(
   return { removed: key }
 }
 
+function listedSlotSpecs(m: GameEncounterModule): AssetSlotSpec[] | undefined {
+  const specs = effectiveAssetSlotSpecs(m)
+  if (!specs.length) return m.assetSlotSpecs ? [] : undefined
+  return specs.map((s) => ({
+    ...s,
+    ...(s.states ? { states: [...s.states] } : {}),
+    ...(s.poses ? { poses: [...s.poses] } : {})
+  }))
+}
+
 export async function listEncounterModules(
   gameId: string,
   dataDirOverride?: string
@@ -462,7 +474,9 @@ export async function listEncounterModules(
     winConditions: m.winConditions ? [...m.winConditions] : undefined,
     attackKinds: m.attackKinds ? m.attackKinds.map((k) => ({ ...k, params: k.params ? k.params.map((p) => ({ ...p })) : undefined })) : undefined,
     counterKinds: m.counterKinds ? m.counterKinds.map((k) => ({ ...k })) : undefined,
-    paramSpecs: m.paramSpecs ? m.paramSpecs.map((s) => ({ ...s, options: s.options ? [...s.options] : undefined })) : undefined
+    paramSpecs: m.paramSpecs ? m.paramSpecs.map((s) => ({ ...s, options: s.options ? [...s.options] : undefined })) : undefined,
+    // Effective template: the stored list, else the seeded default for the module id.
+    assetSlotSpecs: listedSlotSpecs(m)
   }))
 }
 
@@ -477,6 +491,7 @@ export async function addEncounterModule(
     attackKinds?: ModuleAttackKind[]
     counterKinds?: ModuleCounterKind[]
     paramSpecs?: ModuleParamSpec[]
+    assetSlotSpecs?: AssetSlotSpec[]
   },
   options?: SlotCategoryWriteOptions
 ): Promise<GameEncounterModule> {
@@ -510,6 +525,7 @@ export async function updateEncounterModule(
     attackKinds?: ModuleAttackKind[]
     counterKinds?: ModuleCounterKind[]
     paramSpecs?: ModuleParamSpec[]
+    assetSlotSpecs?: AssetSlotSpec[]
   },
   options?: SlotCategoryWriteOptions
 ): Promise<GameEncounterModule> {
@@ -527,7 +543,8 @@ export async function updateEncounterModule(
     winConditions: input.winConditions !== undefined ? input.winConditions : previous.winConditions,
     attackKinds: input.attackKinds !== undefined ? input.attackKinds : previous.attackKinds,
     counterKinds: input.counterKinds !== undefined ? input.counterKinds : previous.counterKinds,
-    paramSpecs: input.paramSpecs !== undefined ? input.paramSpecs : previous.paramSpecs
+    paramSpecs: input.paramSpecs !== undefined ? input.paramSpecs : previous.paramSpecs,
+    assetSlotSpecs: input.assetSlotSpecs !== undefined ? input.assetSlotSpecs : previous.assetSlotSpecs
   })
   for (const t of next.typeIds) {
     if (!settings.encounterTypes.includes(t)) {
@@ -535,6 +552,19 @@ export async function updateEncounterModule(
     }
   }
   assertModuleUpdateCompatible(pipeline, gameId, previous, next)
+  if (input.assetSlotSpecs !== undefined) {
+    const kept = new Set((next.assetSlotSpecs || []).map((s) => s.key))
+    for (const enc of (pipeline.encounters || []).filter((e) => e.gameId === gameId && e.moduleId === previous.id)) {
+      for (const [slotKey, binding] of Object.entries(enc.assetSlots || {})) {
+        const filled = Array.isArray(binding) ? binding.length > 0 : binding !== undefined
+        if (filled && !kept.has(slotKey)) {
+          throw new Error(
+            `Cannot drop asset slot '${slotKey}' from module '${previous.id}': encounter '${enc.key || enc.name}' still binds it. Clear it first (forge encounter slot clear).`
+          )
+        }
+      }
+    }
+  }
   if (options?.dryRun) return next
   settings.modules[index] = next
   touch(game)

@@ -6,6 +6,7 @@
  * A3 event SFX must cancel real mixer voices on reset/stop/shot change/repeat.
  */
 
+import { collectEncounterSlotUsers } from '../gameSettings/assetSlotUsage'
 import type { AssetPipelineProject, AudioAsset, AudioKind } from '../types/assetPipeline'
 
 export const AUDIO_KINDS: AudioKind[] = ['music', 'sfx', 'noise']
@@ -81,6 +82,7 @@ export function collectAudioUsage(
       }
     }
   }
+  for (const user of collectEncounterSlotUsers(pipeline, 'audio', audioId)) labels.push(`encounter ${user.name}`)
   return { labels }
 }
 

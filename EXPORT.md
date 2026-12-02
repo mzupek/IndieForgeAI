@@ -712,6 +712,8 @@ If a path is absent (`undefined` or `null` in the emitted manifest), that block 
 | `attackKinds` | An object map of `settings.modules[i].id` → `settings.modules[i].attackKinds`, only for modules that have an `attackKinds` field. Canonical JSON sorts the module-id keys. |
 | `entryScenes` | `{ "worlds": { "<worldId>": "<entrySceneId>" }, "stages": { "<stageId>": "<entrySceneId>" } }`, including only worlds and stages that have an `entrySceneId`. Derived `nodes[].sceneId` is not included; it follows `stages[].entrySceneId`. |
 
+`encounters[].assetSlots` and `settings.modules[].assetSlotSpecs` (see **Encounter asset slots**) are **not** hashed: there is no block for them, and they reference files only by id.
+
 Changing a covered collection, or adding or removing a listed hashed file, must change `contentHash`. Files that are copied into the package but are not on the lists above (generated contact sheets and shot previews) must not change `contentHash`.
 
 ### `settings` and player life
@@ -733,7 +735,7 @@ Changing a covered collection, or adding or removing a listed hashed file, must 
 
 ### Collections (Forge shapes)
 
-`difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; when a `map` is present, each `nodes[]` also gets a derived `sceneId` from the stage's `entrySceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, and stamped miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), `shards`, `shardSets`, `noiseProfiles`, `themeSlots` (always emitted, possibly `[]`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read. `visualAssets` also includes export-only rows for shot-referenced stills that are not studio visual assets (see **contentHash (v3.1)**).
+`difficultyProfiles` (includes `heroHpMultiplier` and optional `missDamage`), `worlds` (optional `entrySceneId`, `noiseProfileId`; when a `map` is present, each `nodes[]` also gets a derived `sceneId` from the stage's `entrySceneId`), `stages` (optional `entrySceneId`), `regions`, `encounters` (optional `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases`, `playModeKey`, `continueReset`, `noiseProfileId`, `assetSlots`, and stamped miss fields), `enemies`, `attackTables`, `npcs`, `dialogues`, `flags` (`type`, `default`, `scope`: `game` or `world`), `triggers`, `revealTokens`, `tuningProfiles` (from the game definition), `scenes` (`id`, `key`, `name`, `storyboardId`), `shards`, `shardSets`, `noiseProfiles`, `themeSlots` (always emitted, possibly `[]`), plus `visualAssets`, `audioAssets`, and `fonts` with package-relative `image`/`file` paths and `sha256` when the source file can be read. `visualAssets` also includes export-only rows for shot-referenced stills that are not studio visual assets (see **contentHash (v3.1)**).
 
 `settings.playModes` and `settings.commBoard` (including `powers` and derived `pads[].shardId`) are stamped when authored. `settings.modules` may include stamped `attackKinds` (on `memory_pad`: `damage`, `extendPattern`, `patternSwap`, `glitchObscure`). Every exported flag ref (`shards[].collectedFlagId` / `lockedFlagId`, `settings.commBoard.powers[].flagId` and `unlocksOn.flagId`, conditions, effects, reveal-token `flagId`, and any other `flagId`) is the matching `flags[].id`. `@key` and bare-key aliases are resolved at export time and are not rewritten in the studio. An export that still contains a ref starting with `@`, or a flag ref that does not resolve to a flag id, is an error.
 
@@ -742,6 +744,65 @@ Triggers keep the keyed effect shape, for example `{ "addHeartContainer": { "cou
 Empty `shards` / `shardSets` / `noiseProfiles` are omitted. See **contentHash (v3.1)** for how those collections are hashed. Scratch importer fixtures: `docs/samples/export-manifest-v3.1/` (complete 3.1 pack) and the historical `export-manifest-v3.1-phase-a|b|c` snapshots. Authoring walkthrough: `docs/SHARDS_COMM_AUTHORING.md` and `CLI.md`.
 
 **Reveal tokens** are exported as they exist in the studio today (`title`, `text`, `flagId`, `grantsHeartContainer`, media refs, `unlockedBy`, etc.). v3 also stamps `revealTokenRules: { "held": "savedCountPerType", "spenders": [] }`: each token type is a saved count. Spenders are not authored in the studio yet and will be added later (for example a safe-tile grid module).
+
+### Encounter asset slots
+
+Additive in 3.1 (`schemaMinor` stays `1`). Two places carry them, both **excluded from `contentHash`** (no new block, no new hashed file list; the files behind the ids are already hashed through `visualAssets`, `audioAssets` and `characters[].poses`):
+
+- `settings.modules[].assetSlotSpecs`: the module's slot template (what slots exist, what each expects). Exported for every module that has one; the hover test module (`id` `hover_test`) always has one because Forge seeds it. Modules without a template omit the field.
+- `encounters[].assetSlots`: an object map `slotKey -> binding`. Keys are sorted; empty slots are omitted; the whole field is omitted when nothing is bound. Bindings use **ids only, never paths**: resolve them against `visualAssets[]`, `audioAssets[]`, `characters[]` and `visualAssets[].states[]`. Everything is 2D (images and audio), there is no mesh or model field.
+
+Spec (`assetSlotSpecs[]`):
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `key` | string | Slot key (`[a-z][A-Za-z0-9_]*`), unique in the module; the key used in `assetSlots`. |
+| `label` | string | Display label. |
+| `bind` | `visual` \| `audio` \| `character` \| `array` | Binding shape (below). |
+| `states` | string[]? | `visual`: state names the runtime expects (match `visualAssets[].states[].name`). |
+| `poses` | string[]? | `character`: role names the runtime expects in `poses`. |
+| `minCount` | integer? | `array`: items expected; fewer is a warning. |
+| `required` | boolean? | `false` = optional (empty never warns). Default true. |
+| `fallback` | string? | `shards` (array: use `shards[].symbolAssetId`) or `themeSlot:<key>` (visual: use that `themeSlots[]` entry). The runtime applies it when the slot is empty. |
+| `audioKind` | `music` \| `sfx`? | `audio`: expected `audioAssets[].kind`. |
+| `icon` / `iconSize` | boolean? / integer? | `array`: items may carry `iconVisualAssetId`; expected square size, default 256. |
+| `parallax` | boolean? | `array`: items carry `parallax`; the index is the back-to-front draw order. |
+
+Binding (`assetSlots[key]`) by `bind`:
+
+| `bind` | Shape |
+| --- | --- |
+| `visual` | `{ "visualAssetId": id, "stateIds"?: [state ids] }` |
+| `audio` | `{ "audioAssetId": id }` |
+| `character` | `{ "characterId": id, "poses": { "<role>": "<pose slot key>" } }`. Roles come from the spec; the value is the character's pose slot key (`characters[].poses[].slot`), so the art is found through the character. |
+| `array` | `[ { "visualAssetId": id, "iconVisualAssetId"?: id, "parallax"?: 0..1 } ]`. **Array order is meaningful.** For a `parallax` spec it is the draw order, back to front. |
+
+Fallbacks (the encounter may leave these empty): `shardSymbols` falls back to `shards[].symbolAssetId`, in lock-in set order when the encounter has `lockInSetIds`, otherwise by `padIndex`; `commFrame` falls back to the theme slot `wrist_comm_hud` and `heartsHud` to `hearts_hud`. The pad face can be overridden per encounter with `padFace` (states `normal`, `lit`, `correct`); per-pad links are not part of this version.
+
+Validation (`slots:` checks): an unknown slot key, a reference to an asset, audio, character or state that is missing, belongs to another game, or is not owned by the bound asset, a wrong binding shape, a bad `parallax`, or an unknown pose slot are **errors**. **Warnings** (never block export): empty slots (one summary warning per encounter that lists them, skipping optional slots and slots a fallback covers), audio of the wrong `audioKind`, a bound visual missing a state the spec expects, a role with no pose slot or no art for the pose, an icon that is not 256x256, and an array shorter than `minCount`.
+
+Example: `docs/samples/hover-asset-slots/encounter-and-template.json` (the full seeded template plus one encounter's `assetSlots`, generated by `src/core/storage/exportAssetSlots.test.ts`). Excerpt:
+
+```json
+{
+  "settings": { "modules": [ { "id": "hover_test", "assetSlotSpecs": [
+    { "key": "road", "label": "Road", "bind": "visual" },
+    { "key": "backdrop", "label": "Backdrop layers (back to front)", "bind": "array", "parallax": true },
+    { "key": "rider", "label": "Rider", "bind": "character", "poses": ["ride", "leanLeft", "leanRight", "jump", "duck"] },
+    { "key": "shardSymbols", "label": "Shard symbols", "bind": "array", "icon": true, "iconSize": 256, "minCount": 5, "fallback": "shards" },
+    { "key": "heartsHud", "label": "Hearts HUD", "bind": "visual", "states": ["full", "half", "empty"], "fallback": "themeSlot:hearts_hud" },
+    { "key": "jump", "label": "SFX jump", "bind": "audio", "audioKind": "sfx" }
+  ] } ] },
+  "encounters": [ { "id": "enc-hover", "moduleId": "hover_test", "assetSlots": {
+    "backdrop": [ { "parallax": 0.2, "visualAssetId": "va-back1" }, { "parallax": 0.8, "visualAssetId": "va-back2" } ],
+    "buttonJump": { "stateIds": ["st-normal", "st-pressed"], "visualAssetId": "va-btn" },
+    "jump": { "audioAssetId": "aud-jump" },
+    "rider": { "characterId": "char-rider", "poses": { "jump": "jump", "ride": "ride" } },
+    "road": { "visualAssetId": "va-road" },
+    "shardSymbols": [ { "iconVisualAssetId": "va-icon256", "visualAssetId": "va-back1" } ]
+  } } ]
+}
+```
 
 ### Validation stamp
 

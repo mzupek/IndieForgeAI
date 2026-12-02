@@ -1,3 +1,4 @@
+import { collectEncounterSlotUsers } from '@shared/gameSettings/assetSlotUsage'
 import { randomUUID } from 'crypto'
 import { copyFile, mkdir } from 'fs/promises'
 import { extname } from 'path'
@@ -242,11 +243,14 @@ export async function deleteCharacter(characterId: string, options: Options): Pr
       throw new Error(`Character not found: ${characterId}`)
     }
 
-    const enemyUsers = (pipeline.enemies || []).filter((e) => e.characterId === characterId)
+    const enemyUsers = [
+      ...(pipeline.enemies || []).filter((e) => e.characterId === characterId).map((e) => ({ ...e, name: `enemy ${e.name}` })),
+      ...collectEncounterSlotUsers(pipeline, 'character', characterId).map((u) => ({ ...u, name: `encounter ${u.name}` }))
+    ]
     if (enemyUsers.length > 0) {
       const preview = enemyUsers
         .slice(0, 5)
-        .map((e) => `enemy ${e.name} (${e.id})`)
+        .map((e) => `${e.name} (${e.id})`)
         .join(', ')
       const extra = enemyUsers.length > 5 ? ` and ${enemyUsers.length - 5} more` : ''
       throw new Error(

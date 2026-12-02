@@ -3,6 +3,7 @@ import { copyFile, mkdir } from 'fs/promises'
 import { basename, extname, join } from 'path'
 import sharp from 'sharp'
 import type { AssetPipelineProject, Character } from '@shared/types/assetPipeline'
+import { collectEncounterSlotUsers } from '@shared/gameSettings/assetSlotUsage'
 import { loadProject, saveProject } from './projectStore'
 
 function getCharacterAssetsDir(projectId: string): string {
@@ -106,11 +107,14 @@ export async function deleteCharacter(
 
   const character = project.assetPipeline.characters.find((c) => c.id === characterId)
   const pipeline = project.assetPipeline as AssetPipelineProject
-  const users = (pipeline.enemies || []).filter((e) => e.characterId === characterId)
+  const users = [
+    ...(pipeline.enemies || []).filter((e) => e.characterId === characterId).map((e) => ({ ...e, name: `enemy ${e.name}` })),
+    ...collectEncounterSlotUsers(pipeline, 'character', characterId).map((u) => ({ ...u, name: `encounter ${u.name}` }))
+  ]
   if (users.length > 0) {
     const preview = users
       .slice(0, 5)
-      .map((e) => `enemy ${e.name} (${e.id})`)
+      .map((e) => `${e.name} (${e.id})`)
       .join(', ')
     const extra = users.length > 5 ? ` and ${users.length - 5} more` : ''
     throw new Error(

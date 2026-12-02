@@ -11,8 +11,10 @@ import type {
   AudioAsset,
   Condition,
   Effect,
+  Encounter,
   Font,
   Game,
+  GameEncounterModule,
   GameFlag,
   StoryboardShot,
   VisualAsset
@@ -35,6 +37,7 @@ import { findHotspotSource } from '../../shared/story/triggers'
 import { lintPlayerLife } from '../../shared/gameSettings/playerLife'
 import { defaultSetSequence, exportFlagRef, exportShardRecord, lintShardsAndSets } from '../../shared/story/shards'
 import { lintCommBoardAndChains, stampCommBoardExportFields } from '../../shared/gameSettings/commBoard'
+import { effectiveAssetSlotSpecs, exportAssetSlots, lintEncounterAssetSlots } from '../../shared/gameSettings/assetSlots'
 import {
   lintCommCampaign,
   stampCommBoardForExport,
@@ -688,6 +691,7 @@ export function validateExportV3(pipeline: AssetPipelineProject, gameId: string,
     lintExportedRefs(buildV3Collections(pipeline, game, dataDir), pipeline, gameId, result)
   }
   lintShotCallouts(pipeline, gameId, result)
+  lintEncounterAssetSlotsForExport(pipeline, gameId, result)
   if (dataDir) lintPackagedShotMedia(pipeline, gameId, dataDir, result)
 
   if (result.errors.length === 0 && result.warnings.length === 0) {
@@ -938,6 +942,38 @@ export function lintExportedRefs(
   }
 }
 
+/**
+ * Stamp the effective slot template on a module: its own assetSlotSpecs, else the
+ * seeded default for its id. Export only; not written to the studio. Not hashed.
+ */
+function withAssetSlotSpecs<T extends GameEncounterModule>(mod: T): T {
+  const specs = effectiveAssetSlotSpecs(mod)
+  if (!specs.length) return mod
+  return { ...mod, assetSlotSpecs: specs }
+}
+
+/** Canonical `assetSlots` on an exported encounter; empty maps are omitted. */
+function withExportedAssetSlots<T extends Encounter>(enc: T): T {
+  if (enc.assetSlots === undefined) return enc
+  const { assetSlots, ...rest } = enc
+  const slots = exportAssetSlots(assetSlots)
+  return (slots ? { ...rest, assetSlots: slots } : rest) as T
+}
+
+/** Reference problems are errors; empty slots and short arrays are warnings (never block export). */
+export function lintEncounterAssetSlotsForExport(
+  pipeline: AssetPipelineProject,
+  gameId: string,
+  result: V3ValidationResult
+): void {
+  for (const enc of (pipeline.encounters || []).filter((e) => e.gameId === gameId)) {
+    const path = `encounters.${enc.key || enc.id}`
+    for (const issue of lintEncounterAssetSlots(pipeline, enc, path, { includeEmpty: true })) {
+      addCheck(result.checks, result.errors, result.warnings, `slots:${issue.path}`, issue.level, `${issue.path}: ${issue.message}`)
+    }
+  }
+}
+
 export function buildSettings(game: Game, pipeline?: AssetPipelineProject): ExportManifestGameSettings | undefined {
   const settings = game.settings
   if (!settings) return undefined
@@ -945,7 +981,7 @@ export function buildSettings(game: Game, pipeline?: AssetPipelineProject): Expo
     poseSlots: settings.poseSlots || [],
     assetCategories: settings.assetCategories || [],
     encounterTypes: settings.encounterTypes || [],
-    modules: (settings.modules || []).map((m) => applyMemoryPadAttackKindDefaults(m))
+    modules: (settings.modules || []).map((m) => withAssetSlotSpecs(applyMemoryPadAttackKindDefaults(m)))
   }
   if (settings.revealTokenLabel !== undefined) out.revealTokenLabel = settings.revealTokenLabel
   const life = stampContinuePolicyForExport(game)
@@ -1475,7 +1511,7 @@ export function buildV3Collections(pipeline: AssetPipelineProject, game: Game, d
     worlds: inGame(pipeline.worlds).map((w) => stampWorldMapNodesForExport(pipeline, w)),
     stages: inGame(pipeline.stages),
     regions: inGame(pipeline.regions),
-    encounters: inGame(pipeline.encounters).map((enc) => stampCommBoardExportFields(pipeline, enc)),
+    encounters: inGame(pipeline.encounters).map((enc) => withExportedAssetSlots(stampCommBoardExportFields(pipeline, enc))),
     enemies: inGame(pipeline.enemies),
     attackTables: inGame(pipeline.attackTables),
     npcs: inGame(pipeline.npcs),
