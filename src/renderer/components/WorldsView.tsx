@@ -27,6 +27,7 @@ import type {
 } from '@shared/types/assetPipeline'
 import { ConditionBuilder, EffectList } from './ConditionBuilder'
 import { npcsInRegion } from '@shared/story/npcs'
+import { EncounterAssetSlots } from './EncounterAssetSlots'
 import { WorldMapPanel } from './WorldMapPanel'
 import { WorldFlowPreview, type FlowOpenTarget } from './WorldFlowPreview'
 import { validateEncounter } from '@shared/worldContent/validate'
@@ -1392,6 +1393,14 @@ function EncounterPanel({
               )
             })}
           </div>
+          <EncounterAssetSlots
+            projectId={projectId}
+            gameId={gameId}
+            pipeline={pipeline}
+            encounter={selected && selected.moduleId === moduleId ? selected : null}
+            busy={busy}
+            refreshAfter={refreshAfter}
+          />
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button type="submit" disabled={busy || !name.trim() || !stageId || !typeId || !moduleId}>
               {selected ? 'Save' : 'Create'}
