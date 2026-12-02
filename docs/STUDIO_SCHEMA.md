@@ -75,7 +75,7 @@ Sample Gate Drone bundle (docs only, not app code): `docs/samples/gate-drone-con
 
 Optional fields only. Missing means no map, no entry region, and no hotspot/exit links. 1c records stay valid. No migrate and no backup.
 
-- **World.map:** `backgroundAssetId` (background-based category in this game), `nodes[]` (unique ids; stage in this world; at most one node per stage; pos 0..1; optional `label`, `hidden`), `paths[]` (from/to real different nodes; no duplicate pair; two-way; optional waypoints in 0..1, drawing only), `startNodeId` (required once a node exists; real node; that stage cannot have `unlockAfter`).
+- **World.map:** `backgroundAssetId` (background-based category in this game), `nodes[]` (unique ids; stage in this world; at most one node per stage; pos 0..1; optional `label`, `hidden`), `paths[]` (from/to real different nodes; no duplicate pair; two-way; optional waypoints in 0..1, drawing only), `startNodeId` (required once a node exists; real node; that stage cannot have `unlockAfter`). `nodes[].label` is optional display text, settable with `forge world map node update --label` (empty clears it).
 - **Stage:** `unlockAfter` (stages in this world, not itself, no cycles), `clearedBy` (encounters in this stage; default = every hotspot-linked encounter), `entryRegionId` / `entryAnchor` (region in this stage; anchor defaults to spawn), `returnToNode` (a node on this world's map; default = the stage's own node).
 - **Region hotspot.encounterId:** encounter in the same stage; a region with no stage cannot set it.
 - **Region exit:** either `toRegionId` or `toWorldMap: true`, never both.
@@ -194,7 +194,7 @@ Optional top-level `shards`, `shardSets`, and `noiseProfiles` arrays, plus optio
 - **settings.commBoard:** `startingPadCount` (>= 4), `maxPadCount`, `pads[]`, optional `powers[]`, optional `patternModes`, optional `missFeedbackAudio.static`. `comm_pads` is the auto int flag. `pads[].shardId` is derived at export.
 - **GamePower:** `key`, `name`, `chargesPerEncounter` (>= 1), optional `behavior` (`echo_replay` or a game-authored extension), auto flag `power_<key>`.
 - **NoiseProfile:** `key`, `stages[]` (`index`, `audioId` of `kind: noise`, optional `loop`), `progressesOn` (`round` | `miss` | `lock` | `encounter`). Referenced from `worlds[].noiseProfileId` and `encounters[].noiseProfileId`.
-- **Play modes / continues:** `settings.playModes` (`adventure` default, `classic`). `playerLife.continuePolicy` maps mode → `unlimited` | `gameOver`. Encounters may set `playModeKey` and `continueReset: worldStart`. Worlds and stages may set `entrySceneId`.
+- **Play modes / continues:** `settings.playModes` (`adventure` default, `classic`). `playerLife.continuePolicy` maps mode → `unlimited` | `gameOver`. Encounters may set `playModeKey` and `continueReset: worldStart`. Worlds and stages may set `entrySceneId`. `worlds[].entrySceneId` is the world intro: played once before the map on first entry when the world has a map (the runtime owns "once"); without a map it is also the world start.
 - **Encounter extras:** `lockInEncounterId`, `lockInSetIds`, `pattern`, `phases[]` (phase `moduleId`, optional `padSource: unlockedShards`), `noiseProfileId`, `assetSlots` (slotKey -> id binding; see below).
 - **Effects:** `grantShard`, `addPad`, `unlockPower`, `addPowerCharges`. Trigger kind `onShardLockIn`.
 - **Theme slots:** optional `ThemeSlot.key` (for example `wrist_comm_hud`, `continue_screen`).

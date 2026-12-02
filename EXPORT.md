@@ -710,7 +710,7 @@ If a path is absent (`undefined` or `null` in the emitted manifest), that block 
 | `playModes` | `settings.playModes`. |
 | `encounterPhases` | An object map of `encounters[i].id` → `encounters[i].phases`, only for encounters that have a `phases` field. Canonical JSON sorts the encounter-id keys. |
 | `attackKinds` | An object map of `settings.modules[i].id` → `settings.modules[i].attackKinds`, only for modules that have an `attackKinds` field. Canonical JSON sorts the module-id keys. |
-| `entryScenes` | `{ "worlds": { "<worldId>": "<entrySceneId>" }, "stages": { "<stageId>": "<entrySceneId>" } }`, including only worlds and stages that have an `entrySceneId`. Derived `nodes[].sceneId` is not included; it follows `stages[].entrySceneId`. |
+| `entryScenes` | `{ "worlds": { "<worldId>": "<entrySceneId>" }, "stages": { "<stageId>": "<entrySceneId>" } }`, including only worlds and stages that have an `entrySceneId`. `worlds[].entrySceneId` is the **world intro**: the runtime plays that scene (its `storyboardId`) **once before the map, the first time the player enters the world**; when the world has no map it is also the world start scene. "Once" is a runtime save concern (there is no exported flag). `stages[].entrySceneId` is the scene loaded when that stage is entered (and is stamped on `map.nodes[].sceneId`). Derived `nodes[].sceneId` is not included; it follows `stages[].entrySceneId`. |
 
 `encounters[].assetSlots` and `settings.modules[].assetSlotSpecs` (see **Encounter asset slots**) are **not** hashed: there is no block for them, and they reference files only by id.
 

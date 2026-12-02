@@ -26,6 +26,7 @@ import {
   reorderWorlds,
   setWorldMap,
   updateWorld,
+  updateWorldMapNode,
   worldFlow
 } from './worldContentService'
 import { addEncounterModule } from './gameSettingsService'
@@ -526,6 +527,32 @@ await withDir(async (dir) => {
     { from: 'n-gate', to: 'n-test', id: 'p-gt' },
     { dataDirOverride: dir }
   )
+
+  // updateWorldMapNode: label / hidden / pos patch, empty label clears, only passed fields change
+  const labeled = await updateWorldMapNode('game-a', '@world-1', 'n-test', { label: '  Test node  ' }, { dataDirOverride: dir })
+  assert.equal(labeled.node.label, 'Test node')
+  assert.deepEqual(labeled.node.pos, [0.5, 0.5])
+  const hidden = await updateWorldMapNode('game-a', '@world-1', 'n-test', { hidden: true, pos: [0.25, 0.75] }, { dataDirOverride: dir })
+  assert.equal(hidden.node.hidden, true)
+  assert.deepEqual(hidden.node.pos, [0.25, 0.75])
+  assert.equal(hidden.node.label, 'Test node')
+  const shown = await updateWorldMapNode('game-a', '@world-1', 'n-test', { hidden: false }, { dataDirOverride: dir })
+  assert.equal(shown.node.hidden, undefined)
+  const cleared = await updateWorldMapNode('game-a', '@world-1', 'n-test', { label: '' }, { dataDirOverride: dir })
+  assert.equal(cleared.node.label, undefined)
+  const nodeOf = async () =>
+    (await readStudio(dir)).assetPipeline.worlds!.find((w) => w.key === 'world-1')!.map!.nodes.find((n) => n.id === 'n-test')!
+  const storedNode = await nodeOf()
+  assert.equal('label' in storedNode, false)
+  assert.equal('hidden' in storedNode, false)
+  await assert.rejects(
+    () => updateWorldMapNode('game-a', '@world-1', 'n-test', { pos: [1.5, 0.5] }, { dataDirOverride: dir }),
+    /pos/
+  )
+  await assert.rejects(() => updateWorldMapNode('game-a', '@world-1', 'n-nope', { label: 'x' }, { dataDirOverride: dir }), /not found/)
+  const dry = await updateWorldMapNode('game-a', '@world-1', 'n-test', { label: 'Dry' }, { dataDirOverride: dir, dryRun: true })
+  assert.equal(dry.node.label, 'Dry')
+  assert.equal((await nodeOf()).label, undefined, 'dry-run wrote nothing')
 
   const flow = await worldFlow('game-a', '@world-1', dir)
   assert.equal(flow.tree.children.length >= 1, true)

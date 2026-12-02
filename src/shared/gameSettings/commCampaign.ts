@@ -434,8 +434,10 @@ export function lintEntryScenes(pipeline: AssetPipelineProject, gameId: string):
   for (const world of pipeline.worlds || []) {
     if (world.gameId !== gameId) continue
     const path = `worlds.${world.key || world.id}`
+    // worlds[].entrySceneId is the world intro, played once before the map on first entry (runtime owns "once").
     // (a) A world with a map must have a resolving startNodeId whose stage has entrySceneId.
-    // (b) An Adventure world with unlimited continues and no map must have entrySceneId.
+    //     worlds[].entrySceneId is optional there; when set it must resolve.
+    // (b) An Adventure world with unlimited continues and no map must have entrySceneId (it is also the world start).
     if (world.map) {
       if (world.entrySceneId && !resolveScene(world.entrySceneId)) {
         issues.push(errorIssue(`${path}.entrySceneId`, `entrySceneId '${world.entrySceneId}' was not found`))

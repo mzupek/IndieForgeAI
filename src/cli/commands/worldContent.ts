@@ -41,6 +41,7 @@ import {
   showWorldMap,
   updateEncounter,
   updateRegion,
+  updateWorldMapNode,
   updateStage,
   updateWorld,
   worldFlow,
@@ -822,7 +823,7 @@ function registerWorldMapCommands(worldCmd: Command, program: Command): void {
       }
     })
 
-  const nodeCmd = mapCmd.command('node').description('Add, move, or remove a map node')
+  const nodeCmd = mapCmd.command('node').description('Add, update, move, or remove a map node')
 
   nodeCmd
     .command('add')
@@ -852,6 +853,41 @@ function registerWorldMapCommands(worldCmd: Command, program: Command): void {
         )
         printOrJson({ record: result.record, node: result.node, warnings: result.warnings, dryRun: Boolean(opts.dryRun) }, opts, () => {
           console.log(`${opts.dryRun ? 'Would add' : 'Added'} node ${result.node.id}`)
+        })
+      } catch (err) {
+        outputError(err, opts)
+        process.exit(1)
+      }
+    })
+
+  nodeCmd
+    .command('update')
+    .description('Change a map node label, hidden flag, or position (only the options you pass change)')
+    .argument('<world>', 'uuid or @key')
+    .argument('<nodeId>', 'Node id')
+    .requiredOption('--game <id>', 'Game ID')
+    .option('--label <text>', 'Label (empty string clears it)')
+    .option('--hidden <bool>', 'true = hide until unlocked, false = show')
+    .option('--pos <xy>', 'Position as x,y in 0..1')
+    .option('--dry-run', 'Validate without writing')
+    .action(async (worldArg, nodeId, options, cmd) => {
+      const opts = { ...program.opts(), ...collectOpts(cmd, options) }
+      try {
+        const patch: { label?: string | null; hidden?: boolean; pos?: [number, number] } = {}
+        if (options.label !== undefined) patch.label = String(options.label).trim() || null
+        if (options.hidden !== undefined) {
+          const raw = String(options.hidden).trim().toLowerCase()
+          if (raw !== 'true' && raw !== 'false') throw new Error(`--hidden must be true or false, got '${options.hidden}'`)
+          patch.hidden = raw === 'true'
+        }
+        if (options.pos !== undefined) patch.pos = parsePosPair(String(options.pos))
+        if (Object.keys(patch).length === 0) throw new Error('Pass at least one of --label, --hidden, --pos')
+        const result = await updateWorldMapNode(opts.game!, String(worldArg), String(nodeId), patch, {
+          dataDirOverride: dir(opts),
+          dryRun: Boolean(opts.dryRun)
+        })
+        printOrJson({ record: result.record, node: result.node, warnings: result.warnings, dryRun: Boolean(opts.dryRun) }, opts, () => {
+          console.log(`${opts.dryRun ? 'Would update' : 'Updated'} node ${result.node.id}`)
         })
       } catch (err) {
         outputError(err, opts)

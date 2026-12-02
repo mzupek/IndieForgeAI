@@ -1096,7 +1096,10 @@ export interface World {
   order: number
   /** Optional overworld node map. Missing means no map (1c data stays valid). */
   map?: WorldMap
-  /** Interim world-start scene until a map exists. */
+  /**
+   * World intro scene id: played once before the map on first entry (runtime owns "once").
+   * Without a map it is also the world-start scene.
+   */
   entrySceneId?: string
   /** Default noise profile; encounter.noiseProfileId overrides. */
   noiseProfileId?: string

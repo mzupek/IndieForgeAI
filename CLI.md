@@ -177,6 +177,8 @@ Removal is refused while other records reference the target. Removing an encount
 
 `content export` is read-only (`contentSchemaVersion: 1` sidecar). Export manifest v2 is unchanged. 1d map / entry / hotspot / exit fields are included; the sidecar version stays 1.
 
+Map node commands: `forge world map node add <world> --game <id> --stage <id|@key> --pos x,y [--id <id>] [--label <text>] [--hidden]`, `forge world map node update <world> <nodeId> --game <id> [--label <text>] [--hidden true|false] [--pos x,y]` (only the options you pass change; `--label ""` clears the label; at least one option is required), `forge world map node move <world> <nodeId> --game <id> --pos x,y`, `forge world map node remove <world> <nodeId> --game <id>`. Node `label` is exported as `worlds[].map.nodes[].label`.
+
 World map writes take `--dry-run`. `show` / `update` / `remove` / map / flow accept a uuid or `@key` for the world. Removing a node also drops its paths and is refused for the start node. Cutting a path that strands a node is allowed; `forge world flow` flags it.
 
 `forge stage reorder --game <id> --world <id|@key> --ids <id|@key,...>` (and `forge world reorder --game <id> --ids <id|@key,...>`) renumbers `order` to 1..N in one save. The list must be a complete permutation: unknown, duplicate, or missing ids are refused. Other worlds / games are untouched. Reordering does not change `unlockAfter`, map nodes, or paths. `--dry-run` validates without writing.
@@ -279,7 +281,7 @@ forge world create --game <id> --key world-a --name "World A" --entry-scene <sce
 forge stage create --game <id> --world @world-a --key stage-a --name "Stage A" --entry-scene <sceneId> --json
 ```
 
-`continueReset` is `worldStart` ( `--continue-reset worldStart` on the encounter). `resumeCurrentLock` and `refillOnLockIn` are lint errors. An Adventure world with unlimited continues and no map must have `worlds[].entrySceneId`. A world with a map must have a `startNodeId` that resolves to a node whose stage has `entrySceneId`.
+`continueReset` is `worldStart` ( `--continue-reset worldStart` on the encounter). `resumeCurrentLock` and `refillOnLockIn` are lint errors. `worlds[].entrySceneId` is the world intro: with a map it is played once before the map on the first entry to the world (the runtime owns "once"; Forge adds no flag); without a map it is also the world start, and an Adventure world with unlimited continues and no map must have it. A world with a map must have a `startNodeId` that resolves to a node whose stage has `entrySceneId`.
 
 #### Encounter `--phases`
 

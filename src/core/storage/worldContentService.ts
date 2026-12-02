@@ -1185,7 +1185,8 @@ export async function updateWorldMapNode(
     if (!node) throw new Error(`Map node '${nodeId}' was not found`)
     if (patch.pos) node.pos = patch.pos
     if (patch.label !== undefined) {
-      if (patch.label) node.label = patch.label
+      const label = patch.label === null ? '' : String(patch.label).trim()
+      if (label) node.label = label
       else delete node.label
     }
     if (patch.hidden !== undefined) {
