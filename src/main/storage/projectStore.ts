@@ -15,6 +15,7 @@ import {
 } from './filePaths'
 import { ensureStudioGames } from './pipelineMigration'
 import { getAssetPipeline, updateAssetPipeline } from '@core/storage/studioStorage'
+import { mergeAssetPipelinePreservingDisk } from '@core/storage/pipelineMerge'
 
 async function ensureProjectsRoot(): Promise<void> {
   await mkdir(getProjectsRoot(), { recursive: true })
@@ -81,9 +82,14 @@ export async function saveProject(project: IndieForgeProject): Promise<IndieForg
   project.updatedAt = new Date().toISOString()
   const normalized = normalizeProject(project)
   
-  // Save asset pipeline to studio storage (single source of truth)
+  // Save asset pipeline to studio storage (single source of truth).
+  // Merge with disk first so a stale in-memory pipeline cannot drop records
+  // created on disk after the caller loaded the project.
   if (normalized.assetPipeline) {
-    await updateAssetPipeline(normalized.assetPipeline)
+    const diskPipeline = await getAssetPipeline()
+    const merged = mergeAssetPipelinePreservingDisk(normalized.assetPipeline, diskPipeline)
+    await updateAssetPipeline(merged)
+    normalized.assetPipeline = merged
   }
   
   // Save project without asset pipeline (it's in studio.json now)

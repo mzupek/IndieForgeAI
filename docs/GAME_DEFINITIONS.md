@@ -109,18 +109,78 @@ Navigate to **Game Definitions** in the studio sidebar, then select a game. Two 
 
 Save structured changes auto-saves. Markdown must be explicitly saved via the "Save Markdown" button.
 
-## CLI Export (Future)
+## CLI
 
-Phase E will add `forge definition export <game-id>` for full package exports. Phase B provides manual markdown export only.
+`forge definition` (alias `forge gamedef`) reads and updates Game Definitions through the same service, lock, and validation as the UI. See **CLI.md → Game Definition** for the command list, JSON merge-patch rules, and a docs-only Gate Drone 3-lock pad example (do not write that example into live Neon Recall data).
+
+`forge definition export --format json|md` is the studio-local export. A later **A4 portable export** should include the Game Definition JSON/Markdown in the shipped package; that is not implemented here.
 
 ## Phase Dependencies
 
 - **Phase A** (Characters/Poses/Clips/Presets): Definitions link to these assets
 - **Phase 4.5** (Storyboards): Parallel; definitions do not depend on storyboards
-- **Phase C** (Scenes spine): Not implemented; definitions reference scenes conceptually
+- **Phase C** (Scenes spine): ✓ Implemented; scenes are narrative moments with attached storyboards and presets
 - **Phase D** (MVP board as separate product): Definitions include an embedded MVP board
 - **Phase E** (Full CLI package): Builds on Phase B definitions
+
+## Phase C — Scenes as the Spine
+
+**Scenes** provide the organizational spine for game content. Each scene represents a narrative or gameplay moment and owns:
+
+- **Name** and **Description**
+- **Background** (description or reference)
+- **Cast** (character IDs participating in this scene)
+- **Story/Dialogue Text** (key narrative content)
+- **Pose/Clip/Audio Refs** (linked assets for quick lookup)
+- **Interaction Hooks** (gameplay mechanic stubs)
+- **Attached Presets** (FX recipes: shake, flash, freeze, zoom_punch, versus)
+- **Storyboard** (optional attached shot-by-shot animatic)
+
+### Storyboard Attachment
+
+Previously storyboards were free-floating. In Phase C, storyboards attach to scenes via `sceneId`. This ensures:
+- Storyboards have narrative context
+- Scenes can have a visual planning layer
+- Export/CLI tools can package scene + storyboard together
+
+### UI Access
+
+Navigate to **Scenes** in the studio sidebar, then select a game. You can:
+- Create/edit/delete scenes
+- Add characters to the cast
+- Attach FX presets
+- Create or open the attached storyboard
+
+Storyboards opened from a scene show "Attached to Scene: [Scene Name]" in the sidebar.
+
+### FX Recipes (Behind-the-Scenes Library)
+
+Scene presets (camera/FX) are lightweight, reusable effect recipes managed behind the scenes. There is no separate "FX Presets" tab in the UI. Instead:
+- Create/edit FX recipes from the **Storyboard** timeline effect markers
+- Reference recipes from **Scenes** via attachedPresets
+- Effect markers on the timeline can use existing recipes or create quick ones (shake, flash, freeze, zoom_punch, versus)
+- Click an effect marker to inspect/edit its params in-context
+
+This keeps storyboards as the primary place for juice (effects in narrative context), not a standalone presets editor.
 
 ## No Cold Lock
 
 Per Matt's approval on 2026-11-04, Phase A keep/cut/invent is **not locked cold**. Definitions are editable, and humans can revise scope/content as needed. Engineering agents re-read definitions on each run.
+
+## Player life and Hearts HUD
+
+Gameplay life is game settings, not a Game Definition currency field. `Game.settings.playerLife` plus the effects `refillLife` and `addHeartContainer` are allowed. Still banned: currency, XP, loot, prices, energy timers, pay-to-refill, and anything that refills over real time or for money.
+
+Theme slots can reuse a shared **Hearts HUD** (full / half / empty states) across battle and hover encounters. Difficulty profiles should show the resulting hearts from `heroHpMultiplier` once player life is enabled. Losing at 0 life is a global runtime rule; modules do not need a life-zero win condition. A hover module can declare win conditions `reachEnd` (`lengthSec`) and `survive` (`durationSec`) and a `debrisDamage` tuning param (use a multiple of `pointsPerHeart/2`).
+
+`ThemeSlot.key` is optional and is the lookup hook for export 3.1. Author `wrist_comm_hud` for the shared wrist-comm face (unlocked pads, locked shard colors, and powers; hearts stay on the life HUD). Optional `continue_screen` is the Continue / Quit to map layout. Create a definition first if the game has none, then:
+
+```bash
+forge definition create --game <id>
+forge definition theme-slot add --game <id> --key wrist_comm_hud --name "Wrist Comm HUD"
+forge definition theme-slot add --game <id> --key continue_screen --name "Continue screen"
+```
+
+A 3.1 manifest always emits `themeSlots` (possibly `[]`). See `CLI.md` and `docs/SHARDS_COMM_AUTHORING.md`.
+
+See `docs/samples/hover-module-hearts.json` and `docs/samples/player-life-content.json`. Export manifest v3 includes `settings.playerLife`; `--manifest-version 2` omits it.

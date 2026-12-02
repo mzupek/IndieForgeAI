@@ -1,6 +1,6 @@
 import { createHash } from 'crypto'
 import { copyFile, mkdir, readFile, stat, writeFile } from 'fs/promises'
-import { basename, join, relative, isAbsolute, resolve } from 'path'
+import { basename, dirname, join, relative, isAbsolute, resolve } from 'path'
 import { existsSync } from 'fs'
 import type {
   ExportManifest,
@@ -11,15 +11,53 @@ import type {
   ExportManifestPreset,
   ExportManifestStoryboard
 } from '@shared/types/exportManifest'
-import { EXPORT_MANIFEST_SCHEMA_VERSION } from '@shared/types/exportManifest'
-import { getAssetPipeline, saveStudio, updateAssetPipeline } from './studioStorage'
+import {
+  EXPORT_MANIFEST_SCHEMA_VERSION,
+  EXPORT_MANIFEST_SCHEMA_MINOR,
+  EXPORT_MANIFEST_SCHEMA_VERSION_V2
+} from '@shared/types/exportManifest'
+import {
+  buildV3Collections,
+  collectContentHashBlocks,
+  collectContentHashFileEntries,
+  collectPackagedFiles,
+  collectPoseAndClipFiles,
+  computeContentHash,
+  finalizeV3Collections,
+  listExportVisualAssets,
+  planExportFile,
+  pickStartWorldId,
+  resolveForgeVersion,
+  sha256File,
+  shotAudioTrackForExport,
+  shotCalloutsForExport,
+  stampValidation,
+  validateExportV3
+} from './exportV3'
+import { getAssetPipeline, updateAssetPipeline } from './studioStorage'
+import { getDataDir } from './dataDir'
+import { resolveBackgroundStillRefs, resolveShotBackgroundImagePath } from '../../shared/storyboard/shotBackground'
+import { backgroundKeyRefs } from '../../shared/storyboard/backgroundKeys'
 import type { Game } from '@shared/types/assetPipeline'
+import { requiredPoseSlots } from '../../shared/gameSettings/poseSlots'
 import { generateStoryboardThumbnails } from '../export/storyboardThumbnails'
 import { homedir } from 'os'
+
+export type ManifestSchemaVersion = 2 | 3
+
+export interface ExportManifestOptions {
+  schemaVersion?: ManifestSchemaVersion
+}
+
+function resolveManifestVersion(version?: ManifestSchemaVersion): ManifestSchemaVersion {
+  if (version === 2) return EXPORT_MANIFEST_SCHEMA_VERSION_V2
+  return EXPORT_MANIFEST_SCHEMA_VERSION
+}
 
 /**
  * Expand ~ to home directory
  */
+
 function expandHome(path: string): string {
   if (path.startsWith('~/') || path === '~') {
     return join(homedir(), path.slice(1))
@@ -45,59 +83,67 @@ function getDefaultExportTarget(game: Game): string {
 }
 
 /**
- * Ensure game has a valid absolute export target, migrating if needed
+ * Resolve an absolute export root for a game. Never writes.
  */
-async function ensureExportTarget(gameId: string, dataDirOverride?: string): Promise<string> {
+function resolveExportRoot(game: Game): string {
+  const target = game.exportTarget
+  if (!target || !isAbsolute(expandHome(target))) {
+    return getDefaultExportTarget(game)
+  }
+  return expandHome(target)
+}
+
+/**
+ * Persist a default absolute exportTarget when missing/relative. Write path only
+ * (real `forge export`, not `--dry-run`).
+ */
+async function persistExportTarget(gameId: string, dataDirOverride?: string): Promise<string> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
-  
+
   if (!game) {
     throw new Error(`Game not found: ${gameId}`)
   }
-  
+
   let target = game.exportTarget
-  
-  // If no exportTarget or it's relative, set default and save
   if (!target || !isAbsolute(expandHome(target))) {
     target = getDefaultExportTarget(game)
-    
-    // Update the game in the pipeline
     game.exportTarget = target
     game.updatedAt = new Date().toISOString()
-    
-    // Save the migration
     await updateAssetPipeline(pipeline, dataDirOverride)
   }
-  
+
   return expandHome(target)
 }
 
 /**
  * Get the export target directory for a game
  */
-async function getExportTargetDir(gameId: string, dataDirOverride?: string): Promise<string> {
-  const target = await ensureExportTarget(gameId, dataDirOverride)
-  
-  // Validate it's absolute
-  if (!isAbsolute(target)) {
-    throw new Error(`Export target must be an absolute path: ${target}`)
-  }
-  
-  // Get game to determine engine
+async function getExportTargetDir(
+  gameId: string,
+  dataDirOverride?: string,
+  persist = true
+): Promise<string> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
-  
   if (!game) {
     throw new Error(`Game not found: ${gameId}`)
   }
-  
-  // Add engine-specific subfolder
+  const target = persist
+    ? await persistExportTarget(gameId, dataDirOverride)
+    : resolveExportRoot(game)
+
+  if (!isAbsolute(target)) {
+    throw new Error(`Export target must be an absolute path: ${target}`)
+  }
+
   if (game.engine === 'unity') {
     return join(target, 'Assets', 'IndieForge', gameId)
-  } else if (game.engine === 'godot') {
+  }
+  if (game.engine === 'godot') {
     return join(target, 'assets', 'indie_forge', gameId)
   }
-  
+
   return target
 }
 
@@ -106,7 +152,8 @@ async function getExportTargetDir(gameId: string, dataDirOverride?: string): Pro
  */
 export async function validateExport(
   gameId: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<ExportValidation> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
@@ -131,7 +178,8 @@ export async function validateExport(
     const poses = pipeline.poses.filter(p => p.characterId === character.id)
     const approvedPoses = poses.filter(p => p.status === 'approved')
     
-    const slots = ['ready', 'success', 'hurt', 'win', 'defeat']
+    const gameForSlots = pipeline.games.find((g) => g.id === gameId)
+    const slots = requiredPoseSlots(gameForSlots, character).map((s) => s.key)
     const missingSlots = slots.filter(slot => 
       !approvedPoses.some(p => p.slot === slot)
     )
@@ -166,6 +214,13 @@ export async function validateExport(
     }
   }
   
+  const major = resolveManifestVersion(options?.schemaVersion)
+  if (major === 3) {
+    const v3 = validateExportV3(pipeline, gameId, getDataDir(dataDirOverride))
+    errors.push(...v3.errors)
+    warnings.push(...v3.warnings)
+  }
+
   // Warnings don't prevent export, errors do
   const canExport = errors.length === 0
   
@@ -206,11 +261,18 @@ async function needsCopy(source: string, destination: string): Promise<'new' | '
 /**
  * Generate export manifest
  */
-async function generateManifest(
+export async function generateManifest(
   game: Game,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions & { validation?: ExportValidation }
 ): Promise<ExportManifest> {
   const pipeline = await getAssetPipeline(dataDirOverride)
+  const dataDir = getDataDir(dataDirOverride)
+  const looseStillUsed = new Map<string, string>()
+  const exportVisuals = listExportVisualAssets(pipeline, game.id, dataDir)
+  const visualIdByImage = new Map(
+    exportVisuals.filter((asset) => asset.image).map((asset) => [asset.image as string, asset.id])
+  )
   const characters = pipeline.characters.filter(c => c.gameId === game.id)
   
   const manifestCharacters: ExportManifestCharacter[] = []
@@ -254,7 +316,7 @@ async function generateManifest(
   }))
   
   // Build storyboards for export (v2)
-  const storyboards = pipeline.storyboards?.filter(sb => sb.gameId === gameId) ?? []
+  const storyboards = pipeline.storyboards?.filter(sb => sb.gameId === game.id) ?? []
   const manifestStoryboards = storyboards.map(sb => {
     const shots = pipeline.storyboardShots?.filter(shot => sb.shotIds.includes(shot.id)) ?? []
     
@@ -293,11 +355,36 @@ async function generateManifest(
               resolved.clipFile = `clips/${basename(clip.file)}`
             }
           }
-          if (layer.imagePath) resolved.imagePath = layer.imagePath
+          if (layer.imagePath) resolved.imagePath = planExportFile(pipeline, game.id, dataDir, layer.imagePath, looseStillUsed)?.rel || layer.imagePath
+          if (layer.visible === false) resolved.visible = false
+          if (layer.visibleFromSec !== undefined) resolved.visibleFromSec = layer.visibleFromSec
+          if (layer.visibleToSec !== undefined) resolved.visibleToSec = layer.visibleToSec
           
           return resolved
         })
+
+        const audioTrack = shotAudioTrackForExport(shot, pipeline, game.id)
+        const callouts = shotCalloutsForExport(shot, pipeline, game.id)
+        const clipTrack = (shot.clipTrack || []).map((block) => {
+          const blockClip = pipeline.clips.find((c) => c.id === block.clipId)
+          return {
+            id: block.id,
+            clipId: block.clipId,
+            clipFile: blockClip ? `clips/${basename(blockClip.file)}` : undefined,
+            role: block.role,
+            layerId: block.layerId ?? null,
+            t: block.t,
+            durationSec: block.durationSec,
+            sourceInSec: block.sourceInSec,
+            sourceOutSec: block.sourceOutSec
+          }
+        })
         
+        const bgResolved = resolveShotBackgroundImagePath(shot, pipeline)
+        const backgroundFile = planExportFile(pipeline, game.id, dataDir, bgResolved.path, looseStillUsed)?.rel
+        const backgroundVisualAssetId =
+          shot.backgroundVisualAssetId || (backgroundFile ? visualIdByImage.get(backgroundFile) : undefined)
+
         return {
           id: shot.id,
           name: shot.name,
@@ -305,9 +392,27 @@ async function generateManifest(
           aspectRatio: shot.aspectRatio,
           backgroundImage: shot.backgroundImage,
           backgroundClipId: shot.backgroundClipId,
+          backgroundVisualAssetId,
+          backgroundAssetStateId: shot.backgroundAssetStateId,
+          backgroundFile,
+          backgroundKeys: (shot.backgroundKeys || []).map((key) => {
+            const keyResolved = resolveBackgroundStillRefs(backgroundKeyRefs(key), pipeline, shot.id)
+            const keyFile = planExportFile(pipeline, game.id, dataDir, keyResolved.path, looseStillUsed)?.rel
+            return {
+              id: key.id,
+              t: key.t,
+              backgroundVisualAssetId: key.backgroundVisualAssetId || (keyFile ? visualIdByImage.get(keyFile) : undefined),
+              backgroundAssetStateId: key.backgroundAssetStateId,
+              backgroundImage: key.backgroundImage,
+              backgroundFile: keyFile
+            }
+          }),
           layers,
           cameraTrack: shot.cameraTrack,
           effectsTrack: shot.effectsTrack,
+          clipTrack: clipTrack.length > 0 ? clipTrack : undefined,
+          audioTrack: audioTrack.length > 0 ? audioTrack : undefined,
+          callouts: callouts.length > 0 ? callouts : undefined,
           notes: shot.notes,
           thumbnail: shot.thumbnail
         }
@@ -315,9 +420,11 @@ async function generateManifest(
     }
   })
   
-  return {
-    schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
-    exportedAt: new Date().toISOString(),
+  const major = resolveManifestVersion(options?.schemaVersion)
+  const exportedAt = new Date().toISOString()
+  const base: ExportManifest = {
+    schemaVersion: major === 2 ? EXPORT_MANIFEST_SCHEMA_VERSION_V2 : EXPORT_MANIFEST_SCHEMA_VERSION,
+    exportedAt,
     game: {
       id: game.id,
       name: game.name,
@@ -328,6 +435,65 @@ async function generateManifest(
     presets: manifestPresets,
     storyboards: manifestStoryboards.length > 0 ? manifestStoryboards : undefined
   }
+
+  if (major === 2) {
+    return base
+  }
+
+  const charactersWithHash: ExportManifestCharacter[] = manifestCharacters.map((ch) => ({
+    ...ch,
+    poses: ch.poses.map((pose) => {
+      const character = characters.find((c) => c.id === ch.id)
+      const src = character
+        ? pipeline.poses.find((p) => p.characterId === character.id && p.slot === pose.slot && p.status === 'approved')
+        : undefined
+      const hash = src ? sha256File(src.file) : undefined
+      return hash ? { ...pose, sha256: hash } : pose
+    })
+  }))
+
+  const v3 = validateExportV3(pipeline, game.id, dataDir)
+  const collections = finalizeV3Collections(buildV3Collections(pipeline, game, dataDir))
+  const sourceByRel = new Map<string, string>()
+  for (const planned of [
+    ...collectPoseAndClipFiles(pipeline, game.id),
+    ...collectPackagedFiles(pipeline, game.id, dataDir)
+  ]) {
+    sourceByRel.set(planned.rel, planned.source)
+  }
+  const hashEntries = collectContentHashFileEntries(
+    {
+      characters: charactersWithHash,
+      clips: manifestClips,
+      visualAssets: collections.visualAssets,
+      audioAssets: collections.audioAssets,
+      fonts: collections.fonts
+    },
+    (rel) => {
+      const source = sourceByRel.get(rel)
+      return source ? sha256File(source) : undefined
+    }
+  )
+
+  const startWorldId = pickStartWorldId(pipeline, game.id)
+  return {
+    ...base,
+    schemaVersion: EXPORT_MANIFEST_SCHEMA_VERSION,
+    schemaMinor: EXPORT_MANIFEST_SCHEMA_MINOR,
+    forgeVersion: resolveForgeVersion(),
+    contentHash: computeContentHash([...hashEntries, ...collectContentHashBlocks(collections)]),
+    game: {
+      ...base.game,
+      ...(game.key ? { key: game.key } : {}),
+      ...(startWorldId ? { startWorldId } : {})
+    },
+    characters: charactersWithHash,
+    validation: stampValidation(v3, {
+      errors: options?.validation?.errors,
+      warnings: options?.validation?.warnings
+    }),
+    ...collections
+  }
 }
 
 /**
@@ -336,7 +502,8 @@ async function generateManifest(
 export async function dryRunExport(
   gameId: string,
   targetDirOverride?: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<ExportDryRun> {
   const pipeline = await getAssetPipeline(dataDirOverride)
   const game = pipeline.games.find(g => g.id === gameId)
@@ -353,7 +520,9 @@ export async function dryRunExport(
     }
   }
   
-  const targetDir = targetDirOverride ? expandHome(targetDirOverride) : await getExportTargetDir(gameId, dataDirOverride)
+  const targetDir = targetDirOverride
+    ? expandHome(targetDirOverride)
+    : await getExportTargetDir(gameId, dataDirOverride, false)
   const filesToCopy: ExportDryRun['filesToCopy'] = []
   let totalSize = 0
   
@@ -413,6 +582,23 @@ export async function dryRunExport(
       }
     }
   }
+
+  if (resolveManifestVersion(options?.schemaVersion) === 3) {
+    for (const planned of collectPackagedFiles(pipeline, gameId, getDataDir(dataDirOverride))) {
+      if (!existsSync(planned.source)) continue
+      const destination = join(targetDir, planned.rel)
+      const reason = await needsCopy(planned.source, destination)
+      if (reason !== 'unchanged') {
+        const stats = await stat(planned.source)
+        totalSize += stats.size
+        filesToCopy.push({
+          source: planned.source,
+          destination,
+          reason
+        })
+      }
+    }
+  }
   
   const manifestPath = join(targetDir, 'manifest.json')
   
@@ -431,7 +617,8 @@ export async function dryRunExport(
 export async function exportGame(
   gameId: string,
   targetDirOverride?: string,
-  dataDirOverride?: string
+  dataDirOverride?: string,
+  options?: ExportManifestOptions
 ): Promise<{
   targetDir: string
   copiedFiles: number
@@ -445,7 +632,7 @@ export async function exportGame(
   }
   
   // Validate first
-  const validation = await validateExport(gameId, dataDirOverride)
+  const validation = await validateExport(gameId, dataDirOverride, options)
   if (!validation.canExport) {
     throw new Error(`Export validation failed: ${validation.errors.join(', ')}`)
   }
@@ -507,9 +694,22 @@ export async function exportGame(
   
   // Generate storyboard thumbnails
   await generateStoryboardThumbnails(pipeline, gameId, targetDir)
+
+  if (resolveManifestVersion(options?.schemaVersion) === 3) {
+    for (const planned of collectPackagedFiles(pipeline, gameId, getDataDir(dataDirOverride))) {
+      if (!existsSync(planned.source)) continue
+      const destination = join(targetDir, planned.rel)
+      await mkdir(dirname(destination), { recursive: true })
+      const reason = await needsCopy(planned.source, destination)
+      if (reason !== 'unchanged') {
+        await copyFile(planned.source, destination)
+        copiedFiles++
+      }
+    }
+  }
   
   // Generate and write manifest
-  const manifest = await generateManifest(game, dataDirOverride)
+  const manifest = await generateManifest(game, dataDirOverride, { ...options, validation })
   const manifestPath = join(targetDir, 'manifest.json')
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2))
   

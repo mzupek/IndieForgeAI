@@ -222,8 +222,12 @@ async function testEmptyStudioMigration() {
     
     // Load studio with no projects
     const studio = await loadStudio(testDir)
-    
-    assertEqual(studio.assetPipeline.games.length, 0, 'Should have no games')
+
+    // A brand-new studio (no projects, no studio.json) still seeds the two default games.
+    assertEqual(studio.assetPipeline.games.length, 2, 'Should seed the two default games')
+    const gameIds = studio.assetPipeline.games.map((g) => g.id)
+    assert(gameIds.includes('game-neon-recall'), 'Should seed Neon Recall')
+    assert(gameIds.includes('game-ring-em-up'), "Should seed Ring'Em Up")
     assertEqual(studio.assetPipeline.characters.length, 0, 'Should have no characters')
     assertEqual(studio.assetPipeline.poses.length, 0, 'Should have no poses')
     

@@ -1,0 +1,58 @@
+[
+  {
+    "id": "sb-a",
+    "name": "SB",
+    "shots": [
+      {
+        "id": "shot-a",
+        "name": "Shot A",
+        "durationSec": 4,
+        "callouts": [
+          {
+            "anchor": {
+              "x": 0.5,
+              "y": 0.08
+            },
+            "id": "callout-caption",
+            "kind": "caption",
+            "order": 0,
+            "styleKey": "narration",
+            "text": "Narration box."
+          },
+          {
+            "anchor": {
+              "x": 0.62,
+              "y": 0.18
+            },
+            "dialogueId": "dlg-intro",
+            "id": "callout-bubble",
+            "kind": "bubble",
+            "lineId": "greet",
+            "order": 1,
+            "speakerCharacterId": "char-guide",
+            "styleKey": "shout",
+            "tailLayerId": "layer-guide-top",
+            "tailTargetId": "char-guide",
+            "tailTargetKind": "character",
+            "text": "Stay close."
+          },
+          {
+            "anchor": {
+              "x": 0.8,
+              "y": 0.25
+            },
+            "fontRef": "default",
+            "id": "callout-thought",
+            "kind": "thought",
+            "order": 2,
+            "paletteRef": "default",
+            "tailLayerId": "layer-prop",
+            "tailTargetId": "layer-prop",
+            "tailTargetKind": "layer",
+            "text": "A thought."
+          }
+        ]
+      }
+    ]
+  }
+]

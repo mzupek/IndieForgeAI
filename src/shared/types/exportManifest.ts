@@ -1,12 +1,22 @@
 /**
  * Export manifest schema for Adventure Lens Games
- * Version 2.0 - adds storyboard support
+ * Version 3.0 - world content, playerLife, triggers, and package hashes
+ * Version 2.0 - storyboard support
+ *
+ * Field names follow Forge studio types (source of truth). The Unity importer
+ * should read those names. See EXPORT.md for aliases the Unity plan used
+ * (e.g. startHearts → startingHearts, halfHearts → heartsDisplay).
  */
 
-export const EXPORT_MANIFEST_SCHEMA_VERSION = 2
+/** Current export default. Studio schemaVersion is a different number (still 2). */
+export const EXPORT_MANIFEST_SCHEMA_VERSION = 3
+/** Additive v3 minor. Newer minor is a warning for readers; unknown major is an error. */
+export const EXPORT_MANIFEST_SCHEMA_MINOR = 1
+/** Prior manifest major, still emitted when `--manifest-version 2` is passed. */
+export const EXPORT_MANIFEST_SCHEMA_VERSION_V2 = 2
 
 export interface ExportManifestPose {
-  /** Pose slot (ready, success, hurt, win, defeat) */
+  /** Pose slot key: built-in ready/success/hurt/win/defeat, plus any game/character custom slots. */
   slot: string
   /** Relative path to pose image file in export directory */
   file: string
@@ -15,6 +25,8 @@ export interface ExportManifestPose {
   height: number
   /** Pose status (only 'approved' poses are exported) */
   status: 'approved'
+  /** sha256 of the pose file, when the source could be read (v3). */
+  sha256?: string
 }
 
 export interface ExportManifestCharacter {
@@ -70,6 +82,18 @@ export interface ExportManifestLayer {
   rotation: number
   flipX: boolean
   opacity: number
+  visible?: boolean
+  visibleFromSec?: number
+  visibleToSec?: number
+}
+
+export interface ExportManifestBackgroundKey {
+  id: string
+  t: number
+  backgroundVisualAssetId?: string
+  backgroundAssetStateId?: string | null
+  backgroundImage?: string
+  backgroundFile?: string
 }
 
 export interface ExportManifestCameraKeyframe {
@@ -87,6 +111,82 @@ export interface ExportManifestEffectMarker {
   inlineParams?: Record<string, unknown>
 }
 
+/** Studio roles are currently `music` | `sfx`. Emitted as authored. */
+export type ExportManifestAudioBlockRole = 'music' | 'sfx' | 'sting' | 'voice'
+
+/**
+ * One shot audio block in `storyboards[].shots[].audioTrack`.
+ * Mapped from the studio `ShotAudioBlock` (`audioId`, `t` / `durationSec` in seconds)
+ * to export fields (`audioAssetId`, millisecond timings) for the runtime importer.
+ */
+export interface ExportManifestAudioBlock {
+  id: string
+  /** `audioAssets[].id` */
+  audioAssetId: string
+  /** Package-relative file when the asset was packaged. */
+  audioFile?: string
+  role: ExportManifestAudioBlockRole
+  /** Shot time when the block starts, milliseconds. */
+  startMs: number
+  /** Audible duration on the shot, milliseconds. */
+  durationMs?: number
+  /** Linear gain 0–1. */
+  volume?: number
+  loop?: boolean
+  /** Inclusive source trim start, milliseconds. */
+  sourceInMs?: number
+  /** Exclusive source trim end, milliseconds. */
+  sourceOutMs?: number
+  fadeInMs?: number
+  fadeOutMs?: number
+}
+
+export type ExportManifestCalloutKind = 'bubble' | 'caption' | 'thought'
+
+/**
+ * One comic callout in `storyboards[].shots[].callouts[]` (speech bubble,
+ * caption box or thought bubble). Callouts are untimed and tap-to-advance:
+ * array order is the read order and `order` equals the array index.
+ * Keys are emitted in canonical (sorted) order.
+ */
+export interface ExportManifestCallout {
+  /** Box center in normalized stage space [0,1] (x right, y down). */
+  anchor: { x: number; y: number }
+  /** `dialogues[].id` when linked. */
+  dialogueId?: string
+  fontRef?: string
+  id: string
+  kind: ExportManifestCalloutKind
+  /** `dialogues[].nodes[].id` when linked (requires dialogueId). */
+  lineId?: string
+  /** 0-based read order. Always equals this callout's index in `callouts[]`. */
+  order: number
+  paletteRef?: string
+  /** `characters[].id` of the speaker/thinker. */
+  speakerCharacterId?: string
+  /** Free-form runtime style key (e.g. "shout"). */
+  styleKey?: string
+  /** Layer the tail points at (resolved). Omitted for captions. */
+  tailLayerId?: string
+  /** Authored tail target id: a shot layer id or a character id. Omitted for captions. */
+  tailTargetId?: string
+  tailTargetKind?: 'layer' | 'character'
+  /** Display text (authored text, else the linked dialogue line text). */
+  text: string
+}
+
+export interface ExportManifestClipBlock {
+  id: string
+  clipId: string
+  clipFile?: string
+  role: 'layer' | 'background'
+  layerId?: string | null
+  t: number
+  durationSec: number
+  sourceInSec: number
+  sourceOutSec: number
+}
+
 export interface ExportManifestShot {
   id: string
   name: string
@@ -94,9 +194,19 @@ export interface ExportManifestShot {
   aspectRatio: { width: number; height: number }
   backgroundImage?: string
   backgroundClipId?: string
+  backgroundVisualAssetId?: string
+  backgroundAssetStateId?: string | null
+  /** Package-relative full-resolution image (not thumbnail, not a studio or external source path). */
+  backgroundFile?: string
+  backgroundKeys?: ExportManifestBackgroundKey[]
   layers: ExportManifestLayer[]
   cameraTrack: ExportManifestCameraKeyframe[]
   effectsTrack: ExportManifestEffectMarker[]
+  clipTrack?: ExportManifestClipBlock[]
+  /** Studio shot audio, mapped to audioAssetId + millisecond timings. Omitted when empty. */
+  audioTrack?: ExportManifestAudioBlock[]
+  /** Comic tap-to-advance callouts in read order. Omitted when empty. Not part of contentHash. */
+  callouts?: ExportManifestCallout[]
   notes?: string
   thumbnail?: string
 }
@@ -119,6 +229,13 @@ export interface ExportManifest {
     id: string
     name: string
     engine: 'unity' | 'godot'
+    /** Forge Game.key, when present (v3). */
+    key?: string
+    /**
+     * Export-only. Derived from the first world by `order` (then name).
+     * Omitted when the game has no worlds. Not a studio field.
+     */
+    startWorldId?: string
   }
   /** Characters with approved poses */
   characters: ExportManifestCharacter[]
@@ -128,6 +245,147 @@ export interface ExportManifest {
   presets: ExportManifestPreset[]
   /** Storyboards (v2+) */
   storyboards?: ExportManifestStoryboard[]
+  /** v3: additive minor. This Forge version stamps 1. Omitted from v2 manifests. */
+  schemaMinor?: number
+  /** v3: git sha of the Forge repo when available, otherwise package version. */
+  forgeVersion?: string
+  /**
+   * v3.1: `sha256:` + sha256 over `rel sha256` / `block:<name> <sha256>` lines,
+   * joined by `\n`, sorted by the first field with localeCompare.
+   * Packaged files only (manifest.json excluded) plus canonical JSON blocks.
+   * See EXPORT.md.
+   */
+  contentHash?: string
+  /** v3: result of the pre-export validator. Unity should re-check and not trust this alone. */
+  validation?: ExportManifestValidationStamp
+  /**
+   * v3: Game.settings (Forge shape). playerLife lives here as
+   * settings.playerLife (not a renamed top-level playerLife block).
+   */
+  settings?: ExportManifestGameSettings
+  difficultyProfiles?: import('./assetPipeline').DifficultyProfile[]
+  worlds?: import('./assetPipeline').World[]
+  stages?: import('./assetPipeline').Stage[]
+  regions?: import('./assetPipeline').Region[]
+  encounters?: import('./assetPipeline').Encounter[]
+  enemies?: import('./assetPipeline').Enemy[]
+  attackTables?: import('./assetPipeline').AttackTable[]
+  npcs?: import('./assetPipeline').Npc[]
+  dialogues?: import('./assetPipeline').Dialogue[]
+  flags?: import('./assetPipeline').GameFlag[]
+  triggers?: import('./assetPipeline').Trigger[]
+  revealTokens?: import('./assetPipeline').RevealToken[]
+  shards?: import('./assetPipeline').GameShard[]
+  shardSets?: import('./assetPipeline').ShardSet[]
+  /**
+   * Export-only rule stamp (not a studio field). Each token type is a saved
+   * count. Spenders are not modeled yet and will be added later (for example a
+   * safe-tile grid module).
+   */
+  revealTokenRules?: ExportManifestRevealTokenRules
+  /** Game definition tuning profiles for this game (Forge TuningProfile shape). */
+  tuningProfiles?: import('./assetPipeline').TuningProfile[]
+  scenes?: ExportManifestScene[]
+  visualAssets?: ExportManifestVisualAsset[]
+  audioAssets?: ExportManifestAudioAsset[]
+  fonts?: ExportManifestFont[]
+  noiseProfiles?: import('./assetPipeline').NoiseProfile[]
+  themeSlots?: import('./assetPipeline').ThemeSlot[]
+}
+
+/** Pre-export validation stamp (v3). */
+export interface ExportManifestValidationStamp {
+  ok: boolean
+  at: string
+  errors: string[]
+  warnings: string[]
+  checks: ExportManifestValidationCheck[]
+}
+
+export interface ExportManifestValidationCheck {
+  id: string
+  ok: boolean
+  level: 'error' | 'warning'
+  message: string
+}
+
+/** Subset of Game.settings exported in manifest v3 (Forge field names). */
+export interface ExportManifestGameSettings {
+  poseSlots: import('./assetPipeline').GameSettings['poseSlots']
+  assetCategories: import('./assetPipeline').GameSettings['assetCategories']
+  encounterTypes: string[]
+  modules: import('./assetPipeline').GameSettings['modules']
+  revealTokenLabel?: string
+  playerLife?: ExportManifestPlayerLife
+  playModes?: import('./assetPipeline').PlayMode[]
+  commBoard?: import('./assetPipeline').CommBoardSettings
+}
+
+/**
+ * Game.settings.playerLife plus export-only rule stamps. Studio still uses
+ * PlayerLifeSettings (no newContainerArrivesFull field is written to disk).
+ */
+export interface ExportManifestPlayerLife extends import('./assetPipeline').PlayerLifeSettings {
+  /** Export-only. addHeartContainer fills the new container. Always true in v3. */
+  newContainerArrivesFull: true
+}
+
+export interface ExportManifestRevealTokenRules {
+  held: 'savedCountPerType'
+  /** Empty until spenders are authored. */
+  spenders: string[]
+}
+
+export interface ExportManifestScene {
+  id: string
+  key?: string
+  name: string
+  storyboardId?: string
+}
+
+export interface ExportManifestVisualAsset {
+  id: string
+  key?: string
+  name: string
+  category: string
+  /**
+   * Package-relative path (Forge studio field is `image`).
+   * Includes export-only entries for shot-referenced stills that are not
+   * studio visual assets; those keep their `library/backgrounds/…` path
+   * and a deterministic id (see EXPORT.md).
+   */
+  image?: string
+  sha256?: string
+  pixelSize?: { width: number; height: number }
+  defaultStateId: string | null
+  states?: Array<{
+    id: string
+    name: string
+    file: string
+    sha256?: string
+  }>
+}
+
+export interface ExportManifestAudioAsset {
+  id: string
+  name: string
+  kind: 'music' | 'sfx' | 'noise'
+  /** Package-relative path (Forge studio field is `file`). */
+  file: string
+  sha256?: string
+  durationSec: number
+}
+
+export interface ExportManifestFont {
+  id: string
+  name: string
+  family: string
+  fallback?: string
+  weight?: string
+  style?: string
+  source: 'system' | 'custom'
+  file?: string
+  sha256?: string
 }
 
 /**

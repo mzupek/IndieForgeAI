@@ -1,0 +1,520 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://adventurelensgames.com/schemas/export-manifest-v3.json",
+  "title": "Adventure Lens Games Export Manifest v3",
+  "description": "Forge export manifest v3 / 3.1. Field names follow studio types (settings.playerLife.startingHearts, settings.commBoard, keyed effects, flag scope game|world). schemaMinor 1 is additive. Additional collections are optional.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "schemaMinor",
+    "exportedAt",
+    "forgeVersion",
+    "contentHash",
+    "game",
+    "characters",
+    "clips",
+    "presets"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 3,
+      "description": "Manifest major version. Unknown major is an error."
+    },
+    "schemaMinor": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Additive minor. This Forge version stamps 1. Readers should warn on a newer minor and ignore unknown optional fields. Not a required import check."
+    },
+    "exportedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "UTC ISO 8601 timestamp"
+    },
+    "forgeVersion": {
+      "type": "string",
+      "description": "Git sha of the Forge checkout, or package version if git is unavailable"
+    },
+    "contentHash": {
+      "type": "string",
+      "description": "sha256:hex over file lines from characters[].poses[].file, clips[].file, clips[].thumbnail, visualAssets[].image, visualAssets[].states[].file, audioAssets[].file, and fonts[].file, plus block:<name> lines for canonical JSON blocks (shards, shardSets, settings.commBoard, powers, noiseProfiles, themeSlots, playModes, encounterPhases, attackKinds, entryScenes). Unlisted generated storyboard previews are excluded. manifest.json is excluded. See EXPORT.md."
+    },
+    "game": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "engine"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "unity",
+            "godot"
+          ]
+        },
+        "key": {
+          "type": "string"
+        },
+        "startWorldId": {
+          "type": "string",
+          "description": "Derived from the first world by order. Not a studio field."
+        }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "required": [
+        "ok",
+        "at",
+        "errors",
+        "warnings",
+        "checks"
+      ],
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "Game.settings in Forge shape, including optional playerLife, playModes, and commBoard (and export-only newContainerArrivesFull: true)",
+      "properties": {
+        "poseSlots": {
+          "type": "array"
+        },
+        "assetCategories": {
+          "type": "array"
+        },
+        "encounterTypes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "modules": {
+          "type": "array",
+          "description": "May include stamped attackKinds on memory_pad, and assetSlotSpecs (the effective slot template; seeded for the hover module).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "assetSlotSpecs": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/AssetSlotSpec"
+                }
+              }
+            }
+          }
+        },
+        "playerLife": {
+          "type": "object",
+          "description": "pointsPerHeart, startingHearts, optional maxHearts, heartsDisplay, refillOnEncounterStart, continuePolicy, newContainerArrivesFull"
+        },
+        "playModes": {
+          "type": "array",
+          "description": "key, name, optional default"
+        },
+        "commBoard": {
+          "type": "object",
+          "description": "startingPadCount, maxPadCount, pads, powers, patternModes, missFeedbackAudio"
+        },
+        "revealTokenLabel": {
+          "type": "string"
+        }
+      }
+    },
+    "characters": {
+      "type": "array"
+    },
+    "clips": {
+      "type": "array"
+    },
+    "presets": {
+      "type": "array"
+    },
+    "storyboards": {
+      "type": "array",
+      "description": "Shot sequences. shots[].audioTrack is the studio shot audioTrack mapped to audioAssetId, role, startMs, durationMs, volume, loop, optional source/fade millisecond fields, and audioFile. Omitted when a shot has no audio blocks. audioAssetId must be an exported audioAssets[].id. shots[].callouts[] (optional, omitted when empty) are untimed tap-to-advance comic callouts in read order: array order is the read order and each carries order equal to its index; keys are in canonical sorted order; see EXPORT.md \"Shot callouts\". Storyboards (including audioTrack and callouts) are not a contentHash JSON block; see EXPORT.md.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "shots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "callouts": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "description": "Tap-to-advance comic callout: speech bubble, caption box, or thought bubble. Untimed: array order is the read order and order equals the array index. Keys are emitted in canonical (sorted) order; optional keys are omitted when unset.",
+                    "required": [
+                      "anchor",
+                      "id",
+                      "kind",
+                      "order",
+                      "text"
+                    ],
+                    "properties": {
+                      "anchor": {
+                        "type": "object",
+                        "description": "Box center in normalized stage space (x right, y down).",
+                        "required": [
+                          "x",
+                          "y"
+                        ],
+                        "properties": {
+                          "x": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          },
+                          "y": {
+                            "type": "number",
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        }
+                      },
+                      "dialogueId": {
+                        "type": "string",
+                        "description": "dialogues[].id when the callout is linked to a dialogue record."
+                      },
+                      "fontRef": {
+                        "type": "string",
+                        "description": "Font id, Game Definition theme slot id, or \"default\"."
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "bubble",
+                          "caption",
+                          "thought"
+                        ]
+                      },
+                      "lineId": {
+                        "type": "string",
+                        "description": "dialogues[].nodes[].id within dialogueId."
+                      },
+                      "order": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "0-based read order. Always equals this callout's index in callouts[]."
+                      },
+                      "paletteRef": {
+                        "type": "string",
+                        "description": "Palette id, Game Definition theme slot id, or \"default\"."
+                      },
+                      "speakerCharacterId": {
+                        "type": "string",
+                        "description": "characters[].id of the speaker/thinker."
+                      },
+                      "styleKey": {
+                        "type": "string",
+                        "description": "Free-form runtime style key (e.g. shout, whisper)."
+                      },
+                      "tailLayerId": {
+                        "type": "string",
+                        "description": "Resolved shot layer the tail points at. Omitted for captions and when no tail is set."
+                      },
+                      "tailTargetId": {
+                        "type": "string",
+                        "description": "Authored tail target: a shot layer id or a character id."
+                      },
+                      "tailTargetKind": {
+                        "type": "string",
+                        "enum": [
+                          "layer",
+                          "character"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "Display text: authored text, else the linked dialogue line text."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "difficultyProfiles": {
+      "type": "array"
+    },
+    "worlds": {
+      "type": "array"
+    },
+    "stages": {
+      "type": "array"
+    },
+    "regions": {
+      "type": "array"
+    },
+    "encounters": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "assetSlots": {
+            "type": "object",
+            "description": "slotKey -> binding by id. Keys sorted; empty slots omitted; omitted entirely when nothing is bound. Not hashed.",
+            "additionalProperties": {
+              "$ref": "#/definitions/EncounterAssetSlot"
+            }
+          }
+        }
+      }
+    },
+    "enemies": {
+      "type": "array"
+    },
+    "attackTables": {
+      "type": "array"
+    },
+    "npcs": {
+      "type": "array"
+    },
+    "dialogues": {
+      "type": "array"
+    },
+    "flags": {
+      "type": "array"
+    },
+    "triggers": {
+      "type": "array"
+    },
+    "revealTokens": {
+      "type": "array"
+    },
+    "tuningProfiles": {
+      "type": "array"
+    },
+    "scenes": {
+      "type": "array"
+    },
+    "visualAssets": {
+      "type": "array",
+      "description": "Studio visual assets plus export-only shot-referenced stills (legacy library/backgrounds and loose layer images) so every hashed still is listed. See EXPORT.md contentHash."
+    },
+    "audioAssets": {
+      "type": "array"
+    },
+    "fonts": {
+      "type": "array"
+    },
+    "revealTokenRules": {
+      "type": "object",
+      "description": "Export-only. held is savedCountPerType; spenders starts empty until authored later."
+    },
+    "shards": {
+      "type": "array",
+      "description": "GameShard records. collectedFlagId and lockedFlagId are flags[].id, not flag keys."
+    },
+    "shardSets": {
+      "type": "array",
+      "description": "ShardSet records (shardIds, sequenceLength, optional sequence, major, onLockIn)."
+    },
+    "noiseProfiles": {
+      "type": "array",
+      "description": "NoiseProfile records (stages, progressesOn). Audio kind must be noise."
+    },
+    "themeSlots": {
+      "type": "array",
+      "description": "Always emitted in 3.1, possibly empty. Optional key (wrist_comm_hud, continue_screen)."
+    }
+  },
+  "definitions": {
+    "AssetSlotSpec": {
+      "type": "object",
+      "required": [
+        "key",
+        "label",
+        "bind"
+      ],
+      "additionalProperties": false,
+      "description": "One slot of a module's asset slot template (settings.modules[].assetSlotSpecs). Additive in 3.1; not hashed.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z][A-Za-z0-9_]*$",
+          "description": "Slot key; the key used in encounters[].assetSlots."
+        },
+        "label": {
+          "type": "string"
+        },
+        "bind": {
+          "enum": [
+            "visual",
+            "audio",
+            "character",
+            "array"
+          ]
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "visual: state names the runtime expects (matched by AssetState.name)."
+        },
+        "poses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "character: role names the runtime expects in assetSlots[key].poses."
+        },
+        "minCount": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "array: items expected; fewer is a warning."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "false = optional; an empty optional slot never warns. Default true."
+        },
+        "fallback": {
+          "type": "string",
+          "description": "'shards' (array: shards[].symbolAssetId) or 'themeSlot:<key>' (visual). The runtime uses the fallback when the slot is empty."
+        },
+        "audioKind": {
+          "enum": [
+            "music",
+            "sfx"
+          ],
+          "description": "audio: expected AudioAsset.kind; a mismatch is a warning."
+        },
+        "icon": {
+          "type": "boolean",
+          "description": "array: items may carry iconVisualAssetId."
+        },
+        "iconSize": {
+          "type": "integer",
+          "description": "array: expected square icon size in px (default 256); another size is a warning."
+        },
+        "parallax": {
+          "type": "boolean",
+          "description": "array: items carry parallax 0..1 and the index is the back-to-front draw order."
+        }
+      }
+    },
+    "EncounterAssetSlot": {
+      "description": "Binding for one slot, by id only (no paths). Resolve ids against visualAssets, audioAssets, characters and visualAssets[].states.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "visualAssetId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "visualAssetId": {
+              "type": "string"
+            },
+            "stateIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "visualAssets[].states[].id of that asset"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "audioAssetId"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "audioAssetId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "characterId",
+            "poses"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "characterId": {
+              "type": "string"
+            },
+            "poses": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              },
+              "description": "spec role -> pose slot key of that character (poses[].slot)"
+            }
+          }
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "description": "Array order is meaningful (draw order back to front where the spec has parallax).",
+          "items": {
+            "type": "object",
+            "required": [
+              "visualAssetId"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "visualAssetId": {
+                "type": "string"
+              },
+              "iconVisualAssetId": {
+                "type": "string"
+              },
+              "parallax": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

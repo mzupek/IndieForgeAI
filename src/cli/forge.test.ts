@@ -72,16 +72,25 @@ async function cleanupTestDataDir(testDir: string): Promise<void> {
   await rm(testDir, { recursive: true, force: true })
 }
 
+
+function extractJsonPayload(stdout: string): string {
+  const startObj = stdout.indexOf('{')
+  const startArr = stdout.indexOf('[')
+  const candidates = [startObj, startArr].filter((i) => i >= 0)
+  if (!candidates.length) return stdout
+  return stdout.slice(Math.min(...candidates))
+}
+
 function runForge(args: string, dataDir: string): { stdout: string; exitCode: number } {
   try {
     const stdout = execSync(
       `npm run forge -- ${args} --data-dir ${dataDir} --json`,
       { encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe'] }
     )
-    return { stdout, exitCode: 0 }
+    return { stdout: extractJsonPayload(stdout), exitCode: 0 }
   } catch (err: any) {
     return {
-      stdout: err.stdout || '',
+      stdout: extractJsonPayload(err.stdout || ''),
       exitCode: err.status || 1
     }
   }
@@ -211,11 +220,68 @@ async function testStatusCommand() {
     assertEqual(result.exitCode, 0, 'Should exit with code 0')
     
     const status = JSON.parse(result.stdout)
-    assertEqual(status.projects, 1, 'Should have 1 project')
+    assertEqual(status.legacyProjects, 1, 'Should have 1 legacy project')
     assertEqual(status.games, 1, 'Should have 1 game')
-    assert(Array.isArray(status.details), 'Should have details array')
+    assert(Array.isArray(status.gameDetails), 'Should have gameDetails array')
     
     console.log('✓ forge status test passed')
+  } finally {
+    await cleanupTestDataDir(testDir)
+  }
+}
+
+
+function parseForgeJson(stdout: string): any {
+  const start = stdout.indexOf('{')
+  const arr = stdout.indexOf('[')
+  const i = start === -1 ? arr : arr === -1 ? start : Math.min(start, arr)
+  if (i < 0) throw new Error(`No JSON in CLI output: ${stdout}`)
+  return JSON.parse(stdout.slice(i))
+}
+
+async function testPlayerLifeCommands() {
+  console.log('Testing forge game settings life...')
+  const testDir = await setupTestDataDir()
+  try {
+    const showEmpty = runForge('game settings life show --game test-game', testDir)
+    assertEqual(showEmpty.exitCode, 0, 'life show should succeed when unset')
+    const empty = parseForgeJson(showEmpty.stdout)
+    assert(empty.playerLife === null, 'unset playerLife should be null')
+
+    const setDefault = runForge('game settings life set --game test-game', testDir)
+    assertEqual(setDefault.exitCode, 0, 'life set with no options should apply defaults')
+    const created = parseForgeJson(setDefault.stdout)
+    assertEqual(created.playerLife.pointsPerHeart, 20, 'default pointsPerHeart')
+    assertEqual(created.playerLife.startingHearts, 5, 'default startingHearts')
+    assertEqual(created.playerLife.heartsDisplay, 'half', 'default heartsDisplay')
+    assertEqual(created.playerLife.refillOnEncounterStart, true, 'default refill')
+
+    const setAll = runForge(
+      'game settings life set --game test-game --points-per-heart 10 --starting-hearts 3 --max-hearts 6 --display whole --refill-on-encounter-start false',
+      testDir
+    )
+    assertEqual(setAll.exitCode, 0, 'life set with all flags should succeed')
+    const updated = parseForgeJson(setAll.stdout)
+    assertEqual(updated.playerLife.pointsPerHeart, 10, 'points')
+    assertEqual(updated.playerLife.startingHearts, 3, 'hearts')
+    assertEqual(updated.playerLife.maxHearts, 6, 'max')
+    assertEqual(updated.playerLife.heartsDisplay, 'whole', 'display')
+    assertEqual(updated.playerLife.refillOnEncounterStart, false, 'refill')
+
+    const dry = runForge('game settings life clear --game test-game --dry-run', testDir)
+    assertEqual(dry.exitCode, 0, 'life clear --dry-run should succeed')
+    const dryJson = parseForgeJson(dry.stdout)
+    assert(dryJson.cleared === true, 'dry-run clear reports cleared')
+    assert(dryJson.dryRun === true, 'dry-run flag set')
+    const still = parseForgeJson(runForge('game settings life show --game test-game', testDir).stdout)
+    assertEqual(still.playerLife.startingHearts, 3, 'dry-run clear must not write')
+
+    const cleared = runForge('game settings life clear --game test-game', testDir)
+    assertEqual(cleared.exitCode, 0, 'life clear should succeed')
+    const after = parseForgeJson(runForge('game settings life show --game test-game', testDir).stdout)
+    assert(after.playerLife === null, 'cleared playerLife is unset')
+
+    console.log('✓ forge game settings life show/set/clear test passed')
   } finally {
     await cleanupTestDataDir(testDir)
   }
@@ -231,6 +297,7 @@ export async function runCliTests() {
     await testCliCannotApprovePoses()
     await testValidateCommand()
     await testStatusCommand()
+    await testPlayerLifeCommands()
     
     console.log('\n✓ All CLI tests passed!')
     return true

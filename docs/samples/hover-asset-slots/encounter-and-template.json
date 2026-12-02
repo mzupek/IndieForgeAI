@@ -1,0 +1,274 @@
+{
+  "assetSlotSpecs": [
+    {
+      "key": "road",
+      "label": "Road",
+      "bind": "visual"
+    },
+    {
+      "key": "backdrop",
+      "label": "Backdrop layers (back to front)",
+      "bind": "array",
+      "parallax": true
+    },
+    {
+      "key": "laneMarking",
+      "label": "Lane marking",
+      "bind": "visual",
+      "required": false
+    },
+    {
+      "key": "rider",
+      "label": "Rider",
+      "bind": "character",
+      "poses": [
+        "ride",
+        "leanLeft",
+        "leanRight",
+        "jump",
+        "duck"
+      ]
+    },
+    {
+      "key": "shardSymbols",
+      "label": "Shard symbols",
+      "bind": "array",
+      "icon": true,
+      "iconSize": 256,
+      "minCount": 5,
+      "fallback": "shards"
+    },
+    {
+      "key": "obstacleLow",
+      "label": "Low obstacle",
+      "bind": "visual"
+    },
+    {
+      "key": "obstacleHigh",
+      "label": "High obstacle",
+      "bind": "visual"
+    },
+    {
+      "key": "laneBlock",
+      "label": "Lane block",
+      "bind": "visual"
+    },
+    {
+      "key": "buttonLeft",
+      "label": "Button left",
+      "bind": "visual",
+      "states": [
+        "normal",
+        "pressed"
+      ]
+    },
+    {
+      "key": "buttonRight",
+      "label": "Button right",
+      "bind": "visual",
+      "states": [
+        "normal",
+        "pressed"
+      ]
+    },
+    {
+      "key": "buttonJump",
+      "label": "Button jump",
+      "bind": "visual",
+      "states": [
+        "normal",
+        "pressed"
+      ]
+    },
+    {
+      "key": "buttonDuck",
+      "label": "Button duck",
+      "bind": "visual",
+      "states": [
+        "normal",
+        "pressed"
+      ]
+    },
+    {
+      "key": "heartsHud",
+      "label": "Hearts HUD",
+      "bind": "visual",
+      "states": [
+        "full",
+        "half",
+        "empty"
+      ],
+      "fallback": "themeSlot:hearts_hud"
+    },
+    {
+      "key": "patternEchoButton",
+      "label": "Pattern echo button",
+      "bind": "visual",
+      "states": [
+        "ready",
+        "used"
+      ]
+    },
+    {
+      "key": "approachShard",
+      "label": "Approach shard",
+      "bind": "visual"
+    },
+    {
+      "key": "commFrame",
+      "label": "Comm frame",
+      "bind": "visual",
+      "fallback": "themeSlot:wrist_comm_hud"
+    },
+    {
+      "key": "padFace",
+      "label": "Pad face",
+      "bind": "visual",
+      "states": [
+        "normal",
+        "lit",
+        "correct"
+      ]
+    },
+    {
+      "key": "mentorPortrait",
+      "label": "Mentor portrait",
+      "bind": "visual",
+      "required": false
+    },
+    {
+      "key": "jump",
+      "label": "SFX jump",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "duck",
+      "label": "SFX duck",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "laneSwitch",
+      "label": "SFX lane switch",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "shardPickup",
+      "label": "SFX shard pickup",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "debrisHit",
+      "label": "SFX debris hit",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "runClear",
+      "label": "SFX run clear",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "runFail",
+      "label": "SFX run fail",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "padTap",
+      "label": "SFX pad tap",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "lockInSuccess",
+      "label": "SFX lock-in success",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "lockInFail",
+      "label": "SFX lock-in fail",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "patternEcho",
+      "label": "SFX pattern echo",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "approachShardPickup",
+      "label": "SFX approach shard pickup",
+      "bind": "audio",
+      "audioKind": "sfx"
+    },
+    {
+      "key": "hoverLoop",
+      "label": "Music hover loop",
+      "bind": "audio",
+      "audioKind": "music"
+    },
+    {
+      "key": "approachLoop",
+      "label": "Music approach loop",
+      "bind": "audio",
+      "audioKind": "music"
+    },
+    {
+      "key": "lockInSting",
+      "label": "Music lock-in sting",
+      "bind": "audio",
+      "audioKind": "music"
+    },
+    {
+      "key": "encounterStartSting",
+      "label": "Music encounter start sting",
+      "bind": "audio",
+      "audioKind": "music"
+    }
+  ],
+  "assetSlots": {
+    "backdrop": [
+      {
+        "parallax": 0.2,
+        "visualAssetId": "va-back1"
+      },
+      {
+        "parallax": 0.8,
+        "visualAssetId": "va-back2"
+      }
+    ],
+    "buttonJump": {
+      "stateIds": [
+        "st-normal",
+        "st-pressed"
+      ],
+      "visualAssetId": "va-btn"
+    },
+    "jump": {
+      "audioAssetId": "aud-jump"
+    },
+    "rider": {
+      "characterId": "char-rider",
+      "poses": {
+        "jump": "jump",
+        "ride": "ride"
+      }
+    },
+    "road": {
+      "visualAssetId": "va-road"
+    },
+    "shardSymbols": [
+      {
+        "iconVisualAssetId": "va-icon256",
+        "visualAssetId": "va-back1"
+      }
+    ]
+  }
+}

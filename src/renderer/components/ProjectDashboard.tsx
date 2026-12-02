@@ -8,10 +8,12 @@ export function ProjectDashboard() {
   const [apiKey, setApiKey] = useState('')
   const [keySaved, setKeySaved] = useState(false)
   const openaiConfigured = useProjectStore((s) => s.openaiConfigured)
+  const studioAutoCommit = useProjectStore((s) => s.studioAutoCommit)
 
   useEffect(() => {
     loadProjects()
     useProjectStore.getState().refreshOpenAIConfig()
+    useProjectStore.getState().refreshStudioAutoCommit()
   }, [loadProjects])
 
   const handleDelete = async (projectId: string, name: string) => {
@@ -97,6 +99,23 @@ export function ProjectDashboard() {
             Save Key
           </button>
         </div>
+      </section>
+
+      <section className="panel-section">
+        <h3>Studio auto-commit</h3>
+        <p style={{ color: 'var(--muted)', fontSize: '0.88rem', margin: '0 0 0.65rem' }}>
+          When on, Indie Forge makes a local git commit of studio.json and new media about 30 seconds
+          after a successful save. Off by default. The data folder must already be a git repo; nothing
+          is pushed and no remote is added.
+        </p>
+        <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', fontSize: '0.9rem' }}>
+          <input
+            type="checkbox"
+            checked={studioAutoCommit}
+            onChange={(e) => void useProjectStore.getState().setStudioAutoCommit(e.target.checked)}
+          />
+          Auto-commit studio data after save
+        </label>
       </section>
 
       {loading && <p style={{ color: 'var(--muted)' }}>Loading projects…</p>}
